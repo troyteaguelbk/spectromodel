@@ -223,8 +223,8 @@ export class Scene3D {
     this.model.highlight(cur);
     const it = this.model.items.find((x) => x.key === cur);
     const cx = it?.goal?.x ?? 0;
-    this.modelTarget = new THREE.Vector3(cx * (this.openLayer === null ? 0.12 : 0.3), 0.3, -0.5);
-    this.modelOffset = this.openLayer === null ? new THREE.Vector3(-2.5, 5, 21) : new THREE.Vector3(-1.5, 4.5, 21);
+    this.modelTarget = new THREE.Vector3(this.openLayer === null ? -0.5 : cx * 0.3, 0.3, -0.5);
+    this.modelOffset = this.openLayer === null ? new THREE.Vector3(-1.5, 5, 22) : new THREE.Vector3(-1.5, 4.5, 21);
     if (relayout) this.userMoved = false;
     this.onLayerChange?.(this.openLayer);
   }

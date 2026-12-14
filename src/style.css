@@ -19,7 +19,7 @@ a { color: var(--accent); }
 main { max-width: 1180px; margin: 0 auto; padding: 24px 20px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
 .card h2 { margin: 0 0 6px; font-size: 1.15rem; }
-.hidden { display: none; }
+.hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: .86rem; }
 .label { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; display: block; }

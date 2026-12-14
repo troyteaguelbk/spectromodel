@@ -3,19 +3,28 @@
 Type a prompt and step through **GPT-2** as it predicts the next word, running entirely in your
 browser. Nothing is sent to a server, and nothing is installed.
 
-![The prompt "The quick brown fox", its tokens, and GPT-2's next-token probabilities.](docs/phase1.png)
+![Stepping through GPT-2: the token "fox" at layer 9's GELU step, before and after.](docs/phase2.png)
 
 ## Status
 
-**Phase 1, the engine, is done.** The page loads GPT-2 small, splits your text into tokens, shows
-the probabilities for the next token, and extends the text by the top choice or by sampling at a
-temperature you set.
+**Phases 1 and 2 are done.**
+
+- **Phase 1, the engine:** GPT-2 small runs in the browser. The page splits your text into tokens,
+  predicts the next token, and continues the text.
+- **Phase 2, stepping:** every token is run once with a full trace, so you can step through all 136
+  stages it passes through, and back again: the embedding, 12 layers × 11 operations, the final norm,
+  the scores and the pick. Step by **operation**, **layer** or **token**, or press Play. Each stage
+  explains itself in plain language and shows its numbers. Vectors appear as colour grids; hover over
+  a cell for its value. Attention appears as a head × token grid, the end shows the probabilities, and
+  inside the prompt the model's guess is compared with the real next token. Stepping past the end picks
+  a new token (the top choice, or a sample at your temperature) and runs it.
+
+Keys: ← → step · Shift+← → by layer · Space play · Home/End.
 
 Next:
 
-2. Keep every intermediate value so you can step forward and back by token, layer and operation.
-3. 2D views: layer stack, attention heatmaps per head, the prediction forming layer by layer
-   (the "logit lens"), and a number inspector.
+3. Richer 2D views: the prediction forming layer by layer (the "logit lens"), a residual-stream
+   overview across all layers and tokens, and a number inspector that follows one coordinate.
 4. A 3D scene of the same data.
 5. A guided tour and a glossary.
 
@@ -24,6 +33,9 @@ Next:
 - **Model:** [GPT-2 small](https://huggingface.co/openai-community/gpt2), with 124 million weights,
   12 layers, 12 attention heads and a 768-wide residual stream. `scripts/convert.py` rounds its weights
   to float16 and cuts them into six files under `model/` (249 MB in total).
+- **Stages:** `src/stages.js` defines the 136 stages per token, the plain-language explanation for each,
+  and how stepping moves between them. `src/view.js` draws the grids and bars, and `src/app.js` runs
+  the page.
 - **Engine:** `src/gpt2.js` is the whole forward pass, written out step by step in plain JavaScript:
   embeddings, layer norm, attention with a key/value cache, the GELU feed-forward layer, and the output
   head. It can return every intermediate vector. The arithmetic is float32. It runs in a Web Worker

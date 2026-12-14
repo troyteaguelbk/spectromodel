@@ -1,16 +1,28 @@
-// Phase 1 interface: type a prompt, see its tokens, see and extend the next-token prediction.
+// spectromodel: type a prompt, then step through GPT-2 by operation, layer or token.
+//
+// Every token is run once with a full trace (all intermediate vectors), so stepping backward and
+// forward replays what was computed. Stepping past the last prediction picks a new token (the top
+// choice, or a random draw at the chosen temperature) and runs it.
+
 import { Tokenizer } from "./tokenizer.js";
 import { softmax, topK } from "./gpt2.js";
+import { STAGES, STAGES_PER_TOKEN, STAGE_PICK, ANCHORS, N_LAYER, LAYER_OPS, move, blockOf, layerStart, stageVectors } from "./stages.js";
+import { vectorGrid, attentionGrid, bars } from "./view.js";
 
 const $ = (id) => document.getElementById(id);
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
 
 let tokenizer;
-let ids = []; // tokens the model has consumed, in order
-let lastLogits = null;
+let ids = []; // tokens run so far, in order
+let traces = []; // traces[t]: every vector token t produced
+let logits = []; // logits[t]: scores for the token after t
+let promptLength = 0;
+let at = { token: 0, stage: 0 };
 let busy = false;
-let pending = null; // resolver for the step in flight
+let playing = null;
+let pending = null;
 
+// ── worker plumbing ─────────────────────────────────────────────────────────────────────────
 worker.onmessage = (e) => {
   const m = e.data;
   if (m.type === "progress") {
@@ -25,131 +37,284 @@ worker.onmessage = (e) => {
   } else if (m.type === "error") {
     $("load-text").textContent = `Error: ${m.message}`;
     $("status").textContent = `Error: ${m.message}`;
-    busy = false;
   }
 };
-
 const call = (msg) =>
   new Promise((resolve) => {
     pending = resolve;
     worker.postMessage(msg);
   });
 
-async function step(id) {
-  const m = await call({ type: "step", id });
+async function runToken(id) {
+  const m = await call({ type: "step", id, trace: true });
   ids.push(id);
-  lastLogits = m.logits;
+  traces.push(m.trace);
+  logits.push(m.logits);
   return m;
 }
 
+// ── helpers ─────────────────────────────────────────────────────────────────────────────────
 const show = (s) => s.replace(/ /g, "·").replace(/\n/g, "↵").replace(/\t/g, "⇥");
+const piece = (id) => show(tokenizer.piece(id));
+const temperature = () => Number($("temp").value);
+const pct = (x) => (x >= 0.001 ? `${(100 * x).toFixed(1)}%` : x >= 1e-6 ? `${(100 * x).toFixed(4)}%` : "under 0.0001%");
 
-function renderTokens(newFrom = Infinity) {
+function choose(t) {
+  if ($("mode").value === "top") return topK(logits[t], 1)[0];
+  const p = softmax(logits[t], temperature());
+  let r = Math.random();
+  for (let i = 0; i < p.length; i++) if ((r -= p[i]) <= 0) return i;
+  return p.length - 1;
+}
+
+async function lock(fn) {
+  if (busy) return;
+  busy = true;
+  document.body.classList.add("busy");
+  try {
+    await fn();
+  } finally {
+    busy = false;
+    document.body.classList.remove("busy");
+  }
+}
+
+// ── running ─────────────────────────────────────────────────────────────────────────────────
+function run() {
+  stop();
+  return lock(async () => {
+    const want = tokenizer.encode($("prompt").value);
+    if (!want.length) return;
+    if (want.length > 900) {
+      $("status").textContent = "That prompt is too long for this demo (900 tokens at most).";
+      return;
+    }
+    await call({ type: "reset" });
+    ids = [];
+    traces = [];
+    logits = [];
+    let ms = 0;
+    for (const id of want) {
+      ms += (await runToken(id)).ms;
+      $("status").textContent = `Running token ${ids.length} of ${want.length}…`;
+    }
+    promptLength = ids.length;
+    $("status").textContent = `${want.length} tokens · ${(ms / want.length).toFixed(0)} ms per token`;
+    at = { token: ids.length - 1, stage: STAGE_PICK };
+    render();
+  });
+}
+
+async function go(by, dir) {
+  if (busy) return;
+  const next = move(at, by, dir, ids.length);
+  if (next.generate) {
+    if (ids.length >= 1024) return;
+    await lock(async () => {
+      const id = choose(ids.length - 1);
+      const m = await runToken(id);
+      $("status").textContent = `Added “${piece(id)}” · ${m.ms.toFixed(0)} ms`;
+    });
+    delete next.generate;
+  }
+  at = next;
+  render();
+}
+
+function jump(token, stage) {
+  at = { token, stage };
+  render();
+}
+
+// ── playback ────────────────────────────────────────────────────────────────────────────────
+const BASE_MS = { op: 450, layer: 900, token: 1600 };
+function play() {
+  if (playing) return stop();
+  $("play").textContent = "⏸ Pause";
+  const tick = async () => {
+    if (!playing) return;
+    const by = $("by").value;
+    const next = move(at, by, 1, ids.length);
+    if (next.generate && ids.length - promptLength >= 24) return stop();
+    await go(by, 1);
+    if (playing) playing = setTimeout(tick, BASE_MS[by] / Number($("speed").value));
+  };
+  playing = setTimeout(tick, 0);
+}
+function stop() {
+  clearTimeout(playing);
+  playing = null;
+  $("play").textContent = "▶ Play";
+}
+
+// ── rendering ───────────────────────────────────────────────────────────────────────────────
+function renderTokens() {
   const box = $("tokens");
   box.replaceChildren(
     ...ids.map((id, i) => {
-      const chip = document.createElement("span");
-      chip.className = "chip" + (i >= newFrom ? " gen" : "");
+      const chip = document.createElement("button");
+      chip.className = "chip" + (i >= promptLength ? " gen" : "") + (i === at.token ? " cur" : "");
       chip.innerHTML = `<b></b><i>${id}</i>`;
-      chip.querySelector("b").textContent = show(tokenizer.piece(id));
+      chip.querySelector("b").textContent = piece(id);
+      chip.title = `Token ${i + 1}: follow it from its embedding`;
+      chip.onclick = () => jump(i, 0);
       return chip;
     }),
   );
 }
 
-function renderPreds() {
-  if (!lastLogits) return;
-  const T = Number($("temp").value);
-  const p = softmax(lastLogits, T);
-  const top = topK(p, 10);
-  const max = p[top[0]];
-  $("preds").replaceChildren(
-    ...top.map((id) => {
-      const li = document.createElement("li");
-      li.innerHTML = `<span class="tok"></span><span class="barw"><span class="barf"></span></span><span class="pct"></span>`;
-      li.querySelector(".tok").textContent = show(tokenizer.piece(id));
-      li.querySelector(".barf").style.width = `${(100 * p[id]) / max}%`;
-      li.querySelector(".pct").textContent = `${(100 * p[id]).toFixed(p[id] < 0.001 ? 3 : 1)}%`;
-      return li;
-    }),
-  );
-}
-
-async function guard(fn) {
-  if (busy) return;
-  busy = true;
-  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
-  try {
-    await fn();
-  } finally {
-    busy = false;
-    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+function renderTrack() {
+  const box = $("track");
+  const curBlock = blockOf(at.stage);
+  const blocks = [];
+  for (let b = 0; b <= N_LAYER + 1; b++) {
+    const el = document.createElement("div");
+    el.className = "block" + (b === curBlock ? " cur" : b < curBlock ? " done" : "");
+    const name = b === 0 ? "Embed" : b === N_LAYER + 1 ? "Output" : `L${b}`;
+    const head = document.createElement("button");
+    head.className = "bname";
+    head.textContent = name;
+    head.title = b === 0 ? "Embeddings" : b === N_LAYER + 1 ? "Final norm, scores, pick" : `Layer ${b}`;
+    head.onclick = () => jump(at.token, b === 0 ? 0 : b === N_LAYER + 1 ? ANCHORS[ANCHORS.length - 1] : layerStart(b - 1));
+    el.append(head);
+    const ticks = document.createElement("div");
+    ticks.className = "ticks";
+    const stages = b === 0 ? [0] : b === N_LAYER + 1 ? [STAGES_PER_TOKEN - 3, STAGES_PER_TOKEN - 2, STAGE_PICK] : LAYER_OPS.map((_, i) => layerStart(b - 1) + i);
+    for (const s of stages) {
+      const t = document.createElement("button");
+      t.className = "tick" + (s === at.stage ? " cur" : "") + (STAGES[s].op === "attn" ? " attn" : "");
+      t.title = STAGES[s].title;
+      t.onclick = () => jump(at.token, s);
+      ticks.append(t);
+    }
+    el.append(ticks);
+    blocks.push(el);
   }
+  box.replaceChildren(...blocks);
 }
 
-function run() {
-  return guard(async () => {
-    const text = $("prompt").value;
-    const want = tokenizer.encode(text);
-    if (!want.length) return;
-    if (want.length > 1000) {
-      $("status").textContent = "That prompt is longer than GPT-2's 1,024-token window.";
-      return;
-    }
-    await call({ type: "reset" });
-    ids = [];
-    let ms = 0;
-    for (const id of want) {
-      const m = await step(id);
-      ms += m.ms;
-      $("status").textContent = `Running token ${ids.length} of ${want.length}…`;
-    }
-    $("status").textContent = `${want.length} tokens · ${(ms / want.length).toFixed(0)} ms per token`;
-    renderTokens();
-    renderPreds();
-    promptLength = ids.length;
-  });
-}
+function renderStage() {
+  const s = STAGES[at.stage];
+  const t = at.token;
+  const tr = traces[t];
+  const where =
+    s.kind === "embed" ? "Embedding" : s.kind === "layer" ? `Layer ${s.layer + 1} of ${N_LAYER} · step ${LAYER_OPS.findIndex((o) => o.op === s.op) + 1} of ${LAYER_OPS.length}` : "Output";
+  $("where").innerHTML = `Token ${t + 1} of ${ids.length} · <span class="tokname"></span> · ${where}`;
+  $("where").querySelector(".tokname").textContent = `“${piece(ids[t])}”`;
+  $("stage-title").textContent = s.title;
+  $("stage-explain").textContent = s.explain;
+  const body = $("stage-body");
+  body.replaceChildren();
 
-let promptLength = 0;
-
-function pick(sample) {
-  const T = Number($("temp").value);
-  if (!sample) return topK(lastLogits, 1)[0];
-  const p = softmax(lastLogits, T);
-  let r = Math.random();
-  for (let i = 0; i < p.length; i++) {
-    r -= p[i];
-    if (r <= 0) return i;
+  if (s.kind === "layer" && s.op === "attn") {
+    const labels = ids.slice(0, t + 1).map(piece);
+    const att = tr.layers[s.layer].att;
+    body.append(attentionGrid(att, labels));
+    const onFirst = att.filter((row) => t > 0 && row[0] > 0.5).length;
+    if (onFirst >= 6) {
+      const p = document.createElement("p");
+      p.className = "pick-note";
+      p.textContent = `${onFirst} of 12 heads put most of their weight on the first token. That's normal for GPT-2: a head with nothing useful to look for parks its attention there, as a kind of "no-op" (often called an attention sink).`;
+      body.append(p);
+    }
+    return;
   }
-  return p.length - 1;
-}
-
-function extend(n, sample) {
-  return guard(async () => {
-    for (let i = 0; i < n; i++) {
-      if (ids.length >= 1024) break;
-      const m = await step(pick(sample));
-      $("status").textContent = `Added "${show(tokenizer.piece(m.id))}" · ${m.ms.toFixed(0)} ms`;
-      $("prompt").value = tokenizer.decode(ids);
-      renderTokens(promptLength);
-      renderPreds();
+  if (s.kind === "logits") {
+    const L = logits[t];
+    const top = topK(L, 10);
+    body.append(
+      bars(top.map((id) => ({ label: piece(id), value: L[id] - L[top[9]] + 1e-6, display: L[id].toFixed(2) }))),
+      Object.assign(document.createElement("p"), {
+        className: "muted small",
+        textContent: "The 10 highest of 50,257 scores. Bars are scaled to the gap above the 10th score.",
+      }),
+    );
+    return;
+  }
+  if (s.kind === "pick") {
+    const p = softmax(logits[t], temperature());
+    const top = topK(p, 10);
+    const given = t + 1 < promptLength ? ids[t + 1] : null;
+    const chosen = t + 1 < ids.length ? ids[t + 1] : null;
+    const items = top.map((id) => ({
+      label: piece(id),
+      value: p[id],
+      display: `${(100 * p[id]).toFixed(p[id] < 0.001 ? 3 : 1)}%`,
+      mark: id === chosen ? (given !== null ? "given" : "chosen") : undefined,
+    }));
+    if (chosen !== null && !top.includes(chosen))
+      items.push({ label: piece(chosen), value: p[chosen], display: `${(100 * p[chosen]).toFixed(3)}%`, mark: given !== null ? "given" : "chosen" });
+    body.append(bars(items));
+    const note = document.createElement("p");
+    note.className = "pick-note";
+    if (given !== null) {
+      const rank = [...p].filter((x) => x > p[given]).length + 1;
+      note.textContent = `The prompt continues with “${piece(given)}”, which the model ranked #${rank.toLocaleString()} (${pct(p[given])}). It's fed in as the next input regardless of the guess.`;
+    } else if (chosen !== null) {
+      note.textContent = `“${piece(chosen)}” was chosen and becomes the next input. Step forward to follow it.`;
+    } else {
+      note.textContent = `Step forward to choose the next token (${$("mode").value === "top" ? "the top choice" : `a random draw at temperature ${temperature().toFixed(1)}`}) and run it through the model.`;
     }
-  });
+    body.append(note);
+    return;
+  }
+  const vecs = stageVectors(tr, at.stage);
+  const grid = document.createElement("div");
+  grid.className = "vecs";
+  // Vectors that are added together share a colour scale so the sum reads honestly.
+  const shared = s.op === "add1" || s.op === "add2" || s.op === "gelu" || s.kind === "embed" ? Math.max(...vecs.map((x) => quick(x.v))) : undefined;
+  for (const x of vecs) grid.append(vectorGrid(x.name, x.v, { heads: x.heads, scale: shared }));
+  body.append(grid);
 }
 
+function quick(v) {
+  const a = Float32Array.from(v, Math.abs).sort();
+  return a[Math.floor(a.length * 0.99)] || 1;
+}
+
+function render() {
+  renderTokens();
+  renderTrack();
+  renderStage();
+}
+
+// ── controls ────────────────────────────────────────────────────────────────────────────────
 $("run").onclick = run;
 $("prompt").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run();
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    run();
+  }
 });
-$("add-top").onclick = () => extend(1, false);
-$("add-sample").onclick = () => extend(1, true);
-$("add-5").onclick = () => extend(5, false);
+$("back").onclick = () => (stop(), go($("by").value, -1));
+$("fwd").onclick = () => (stop(), go($("by").value, 1));
+$("first").onclick = () => (stop(), jump(0, 0));
+$("last").onclick = () => (stop(), jump(ids.length - 1, STAGE_PICK));
+$("play").onclick = play;
 $("temp").oninput = () => {
-  $("temp-val").textContent = Number($("temp").value).toFixed(1);
-  renderPreds();
+  $("temp-val").textContent = temperature().toFixed(1);
+  if (STAGES[at.stage].kind === "pick") renderStage();
 };
+$("mode").onchange = () => {
+  $("temp-wrap").classList.toggle("dim", $("mode").value === "top");
+  if (STAGES[at.stage].kind === "pick") renderStage();
+};
+$("temp-wrap").classList.add("dim");
 
+document.addEventListener("keydown", (e) => {
+  if (e.target instanceof Element && e.target.closest("textarea, input, select")) return;
+  if (!ids.length) return;
+  const by = e.shiftKey ? "layer" : $("by").value;
+  if (e.key === "ArrowRight") (stop(), go(by, 1));
+  else if (e.key === "ArrowLeft") (stop(), go(by, -1));
+  else if (e.key === " ") (e.preventDefault(), play());
+  else if (e.key === "Home") (stop(), jump(0, 0));
+  else if (e.key === "End") (stop(), jump(ids.length - 1, STAGE_PICK));
+  else return;
+  e.preventDefault();
+});
+
+// ── start ───────────────────────────────────────────────────────────────────────────────────
 const [vocab, merges] = await Promise.all([
   fetch(new URL("../model/vocab.json", import.meta.url)).then((r) => r.json()),
   fetch(new URL("../model/merges.txt", import.meta.url)).then((r) => r.text()),

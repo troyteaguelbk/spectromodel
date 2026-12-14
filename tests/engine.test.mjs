@@ -76,3 +76,19 @@ for (const [name, p] of Object.entries(ref.prompts)) {
     assert.deepEqual(gen, p.greedy8, `${name} greedy continuation`);
   });
 }
+
+test("trace is self-consistent", () => {
+  const state = model.newState();
+  let tr;
+  for (const id of tokenizer.encode("One two three four")) tr = model.step(state, id, { trace: true }).trace;
+  const sum = (a, b) => a.map((x, i) => x + b[i]);
+  for (const L of tr.layers) {
+    sum(L.residIn, L.attnOut).forEach((x, i) => close(L.residMid[i], x, 1e-6, "residMid = residIn + attnOut"));
+    sum(L.residMid, L.mlpOut).forEach((x, i) => close(L.residOut[i], x, 1e-6, "residOut = residMid + mlpOut"));
+    for (const row of L.att) {
+      assert.equal(row.length, 4);
+      close(row.reduce((a, b) => a + b, 0), 1, 1e-5, "attention row sums to 1");
+    }
+  }
+  tr.layers.slice(1).forEach((L, l) => assert.deepEqual(L.residIn, tr.layers[l].residOut));
+});

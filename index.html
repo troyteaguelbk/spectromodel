@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>spectromodel — step through GPT-2</title>
-<meta name="description" content="Type a prompt and watch GPT-2 predict the next word, one token at a time, running entirely in your browser.">
+<meta name="description" content="Type a prompt and step through GPT-2 one token, layer and operation at a time, running entirely in your browser.">
 <link rel="stylesheet" href="src/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M8 1l7 7-7 7-7-7z%22 fill=%22%235ad1c4%22/%3E%3C/svg%3E">
 </head>
@@ -28,36 +28,51 @@
       <textarea id="prompt" rows="2" spellcheck="false">The quick brown fox</textarea>
       <div class="row">
         <button id="run" class="primary">Run</button>
+        <label class="opt">Next token
+          <select id="mode"><option value="top">Top choice</option><option value="sample">Sample</option></select>
+        </label>
+        <label class="opt" id="temp-wrap">Temperature <input id="temp" type="range" min="0.1" max="2" step="0.1" value="1"> <span id="temp-val">1.0</span></label>
         <span class="muted" id="status"></span>
       </div>
     </div>
 
-    <div class="card">
-      <div class="label">How GPT-2 splits your text into tokens</div>
+    <div class="card stepper">
+      <div class="label">Tokens <span class="muted hint">click one to follow it from the start</span></div>
       <div id="tokens" class="tokens"></div>
-      <p class="muted small">Each chip is one token, with its ID in GPT-2's 50,257-entry vocabulary. A leading space is part of the token (shown as ·).</p>
+
+      <div class="label track-label">Where the token is <span class="muted hint">click a block or a tick to jump</span></div>
+      <div id="track" class="track"></div>
+
+      <div class="controls">
+        <button id="first" title="First token, start (Home)">⏮</button>
+        <button id="back" title="Step back (←)">◀</button>
+        <button id="play" class="primary" title="Play / pause (Space)">▶ Play</button>
+        <button id="fwd" title="Step forward (→)">▶</button>
+        <button id="last" title="Last prediction (End)">⏭</button>
+        <label class="opt">Step by
+          <select id="by"><option value="op">Operation</option><option value="layer" selected>Layer</option><option value="token">Token</option></select>
+        </label>
+        <label class="opt">Speed
+          <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        </label>
+        <span class="muted small keys">← → step · Shift+← → layer · Space play · Home/End</span>
+      </div>
     </div>
 
-    <div class="card">
-      <div class="row spread">
-        <div class="label">Next-token prediction</div>
-        <label class="temp">Temperature <input id="temp" type="range" min="0.1" max="2" step="0.1" value="1"> <span id="temp-val">1.0</span></label>
-      </div>
-      <ol id="preds" class="preds"></ol>
-      <div class="row">
-        <button id="add-top">Add top token</button>
-        <button id="add-sample">Sample a token</button>
-        <button id="add-5">Add 5 (top)</button>
-      </div>
-      <p class="muted small">Temperature reshapes the probabilities: below 1 sharpens them toward the top choice, above 1 flattens them. "Add top token" always takes the highest; "Sample" draws at random using the probabilities shown.</p>
+    <div class="card stage">
+      <div class="stage-where" id="where"></div>
+      <h2 id="stage-title"></h2>
+      <p id="stage-explain" class="explain"></p>
+      <div id="stage-body"></div>
     </div>
   </section>
 </main>
 
 <footer class="foot muted small">
-  Phase 1 of spectromodel: the engine. Step-by-step layer and attention views come next.
+  Phase 2 of spectromodel: step through every operation. Richer views come next.
   GPT-2 by OpenAI (<a href="model/LICENSE-GPT2.txt">modified MIT license</a>). Weights from <a href="https://huggingface.co/openai-community/gpt2">openai-community/gpt2</a>, stored as float16.
 </footer>
+<div id="tip" class="tip hidden"></div>
 <script type="module" src="src/app.js"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ a { color: var(--accent); }
 .brand { font-weight: 700; font-size: 1.3rem; letter-spacing: .01em; }
 .logo { color: var(--accent); }
 .sub { color: var(--muted); font-size: .92rem; }
-main { max-width: 980px; margin: 0 auto; padding: 24px 20px; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 20px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
 .card h2 { margin: 0 0 6px; font-size: 1.15rem; }
 .hidden { display: none; }
@@ -44,4 +44,49 @@ button.primary { background: var(--accent); color: #062521; border-color: var(--
 .preds .barf { display: block; height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 6px; }
 .preds .pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .temp { color: var(--muted); font-size: .88rem; display: flex; align-items: center; gap: 8px; }
-.foot { max-width: 980px; margin: 0 auto; padding: 0 20px 30px; }
+.foot { max-width: 1180px; margin: 0 auto; padding: 0 20px 30px; }
+
+/* ── phase 2: stepping ─────────────────────────────────────────── */
+.opt { color: var(--muted); font-size: .88rem; display: inline-flex; align-items: center; gap: 6px; }
+.opt.dim { opacity: .45; }
+select { background: #0c0f14; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+.hint { text-transform: none; letter-spacing: 0; font-size: .8rem; margin-left: 6px; }
+body.busy { cursor: progress; }
+button.chip { cursor: pointer; font: inherit; color: var(--text); }
+.chip.cur { border-color: var(--accent); box-shadow: 0 0 0 2px #5ad1c455; }
+.track-label { margin-top: 16px; }
+.track { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; }
+.block { background: #12161e; border: 1px solid var(--line); border-radius: 6px; padding: 4px 4px 6px; min-width: 0; }
+.block.done { background: #141c22; }
+.block.cur { border-color: var(--accent); background: #13252a; }
+.bname { display: block; width: 100%; background: none; border: 0; padding: 2px 0 4px; font-size: .78rem; color: var(--muted); }
+.block.cur .bname { color: var(--accent); font-weight: 600; }
+.ticks { display: flex; gap: 2px; justify-content: center; flex-wrap: wrap; }
+.tick { width: 6px; height: 14px; padding: 0; border-radius: 2px; background: #2a3242; border: 0; }
+.tick.attn { background: #4a3f6b; }
+.tick:hover { background: var(--accent2); }
+.tick.cur { background: var(--accent); }
+.block .ticks .tick:only-child { width: 22px; }
+.controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.controls .keys { margin-left: auto; }
+.stage-where { color: var(--accent); font-size: .85rem; letter-spacing: .02em; }
+.stage-where .tokname { font-family: "IBM Plex Mono", ui-monospace, monospace; white-space: pre; }
+.stage h2 { margin: 4px 0 6px; font-size: 1.25rem; }
+.explain { color: #c5cad4; max-width: 74ch; margin: 0 0 14px; }
+.vecs { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+figure.vec { margin: 0; }
+figure.vec figcaption { font-size: .8rem; margin-top: 6px; display: flex; flex-direction: column; gap: 2px; max-width: 420px; }
+canvas.grid { display: block; image-rendering: pixelated; border-radius: 4px; cursor: crosshair; max-width: 100%; }
+.attwrap { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.attheads { display: flex; flex-direction: column; font-size: .7rem; color: var(--muted); }
+.attheads span { height: 18px; line-height: 18px; }
+.attlabels { display: flex; font: .7rem "IBM Plex Mono", ui-monospace, monospace; color: var(--muted); margin-top: 4px; }
+.attlabels span { overflow: hidden; text-overflow: ellipsis; white-space: pre; text-align: center; padding: 0 1px; }
+.attfav { list-style: none; padding: 0; margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 14px; font: .82rem "IBM Plex Mono", ui-monospace, monospace; white-space: pre; }
+.attfav b { color: var(--accent2); font-weight: 500; }
+.preds li.given .tok, .preds li.chosen .tok { color: var(--gen); font-weight: 600; }
+.preds li.given .tok::after { content: "  ← next in prompt"; color: var(--muted); font-weight: 400; font-size: .78rem; }
+.preds li.chosen .tok::after { content: "  ← chosen"; color: var(--muted); font-weight: 400; font-size: .78rem; }
+.preds li { grid-template-columns: 260px 1fr 80px; }
+.pick-note { margin: 10px 0 0; color: #c5cad4; }
+.tip { position: fixed; z-index: 10; background: #000c; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: .8rem ui-monospace, monospace; pointer-events: none; white-space: pre; }

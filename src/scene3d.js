@@ -8,76 +8,14 @@
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/three/OrbitControls.js";
 import { STAGES, LAYER_OPS, stageVectors } from "./stages.js";
+import { vectorTexture, textSprite, disposeTree } from "./three-util.js";
+import { ModelView } from "./scene3d-model.js";
 
 const COL = 2.4; // spacing between blocks (x)
 const ROW = 1.5; // spacing between tokens (z)
 const TILE_W = 1.9;
 const TILE_D = 1.15;
 const BG = 0x0f1218;
-
-// Diverging colour as bytes, matching view.js: violet negative, dark zero, cyan positive.
-function rgb(x, scale) {
-  const t = Math.max(-1, Math.min(1, x / scale));
-  const a = Math.abs(t) ** 0.7;
-  const base = [18, 22, 30];
-  const c = t >= 0 ? [90, 209, 196] : [169, 140, 240];
-  return base.map((b, i) => Math.round(b + (c[i] - b) * a));
-}
-function scaleOf(v) {
-  const a = Float32Array.from(v, Math.abs).sort();
-  return a[Math.min(a.length - 1, Math.floor(a.length * 0.99))] || 1;
-}
-function vectorTexture(v, cols) {
-  const rows = Math.ceil(v.length / cols);
-  const data = new Uint8Array(cols * rows * 4);
-  const s = scaleOf(v);
-  for (let i = 0; i < v.length; i++) {
-    // DataTexture rows run bottom-up; flip so index 0 is top-left like the 2D grids.
-    const r = rows - 1 - Math.floor(i / cols);
-    const c = i % cols;
-    const [R, G, B] = rgb(v[i], s);
-    const o = (r * cols + c) * 4;
-    data[o] = R;
-    data[o + 1] = G;
-    data[o + 2] = B;
-    data[o + 3] = 255;
-  }
-  const tex = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-function textSprite(text, { size = 0.34, colour = "#c5cad4", weight = 500, mono = false } = {}) {
-  const font = `${weight} 48px ${mono ? '"IBM Plex Mono", ui-monospace, monospace' : "Inter, system-ui, sans-serif"}`;
-  const c = document.createElement("canvas");
-  const g = c.getContext("2d");
-  g.font = font;
-  const w = Math.ceil(g.measureText(text).width) + 16;
-  c.width = w;
-  c.height = 64;
-  g.font = font;
-  g.fillStyle = colour;
-  g.textBaseline = "middle";
-  g.fillText(text, 8, 34);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.scale.set((size * w) / 64, size, 1);
-  sp.userData.width = (size * w) / 64;
-  return sp;
-}
-function disposeTree(obj) {
-  obj.traverse((o) => {
-    o.geometry?.dispose?.();
-    const m = o.material;
-    if (m) for (const mm of Array.isArray(m) ? m : [m]) {
-      mm.map?.dispose?.();
-      mm.dispose?.();
-    }
-  });
-}
 
 export class Scene3D {
   /**
@@ -125,6 +63,12 @@ export class Scene3D {
 
     this.key = "";
     this.tiles = []; // tiles[token][block]
+    this.mode = "model";
+    this.model = new ModelView({ scene: this.scene });
+    this.openLayer = null;
+    this.lastT = performance.now();
+    this.renderer.domElement.addEventListener("pointermove", (e) => this.hover(e));
+    this.renderer.domElement.addEventListener("pointerleave", () => document.getElementById("tip")?.classList.add("hidden"));
     this.follow = true;
     this.targetPos = new THREE.Vector3();
     this.markerGoal = new THREE.Vector3();
@@ -151,9 +95,16 @@ export class Scene3D {
         this.running = false;
         return;
       }
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - this.lastT) / 1000);
+      this.lastT = now;
+      if (this.mode === "model") this.model.tick(dt);
       this.marker.position.lerp(this.markerGoal, 0.18);
       this.frame.position.copy(this.frameGoal ?? this.frame.position);
-      if ((this.follow || this.overview) && !this.userMoved) {
+      if (this.mode === "model" && !this.userMoved) {
+        this.controls.target.lerp(this.modelTarget ?? new THREE.Vector3(), 0.06);
+        this.camera.position.lerp((this.modelTarget ?? new THREE.Vector3()).clone().add(this.modelOffset ?? new THREE.Vector3(-8, 6, 16)), 0.05);
+      } else if (this.mode === "board" && (this.follow || this.overview) && !this.userMoved) {
         // Follow: hover near the cursor. Overview: frame the whole board.
         const rows = Math.max(1, this.tiles.length);
         const target = this.follow ? this.targetPos : new THREE.Vector3(-0.5 * COL, 0, ((rows - 1) * ROW) / 2);
@@ -230,8 +181,59 @@ export class Scene3D {
     }
   }
 
+  setMode(mode) {
+    this.mode = mode;
+    document.getElementById("tip")?.classList.add("hidden");
+    const board = mode === "board";
+    this.board.visible = board;
+    this.overlay.visible = board;
+    this.marker.visible = board;
+    this.frame.visible = board;
+    this.model.root.visible = !board;
+    this.scene.fog.near = board ? 26 : 40;
+    this.scene.fog.far = board ? 60 : 90;
+    this.userMoved = false;
+    if (this.last) this.setCursor(this.last);
+  }
+
+  /** Close an open layer in the model view. */
+  closeLayer() {
+    this.openLayer = null;
+    this.pinned = false;
+    if (this.last) this.setCursor(this.last);
+  }
+
+  modelCursor(a) {
+    const { token, stage, traces, labels, logits, piece, topK, softmax, by } = a;
+    const key = `${this.key}:${token}`;
+    const first = this.model.builtFor !== key;
+    if (first) this.model.build({ key, trace: traces[token], labels, token, logits, piece, topK, softmax });
+    const s = STAGES[stage];
+    if (by === "op" && s.kind === "layer") this.openLayer = s.layer;
+    else if (!this.pinned && this.openLayer !== null && (s.kind !== "layer" || s.layer !== this.openLayer)) this.openLayer = null;
+    else if (this.pinned && s.kind === "layer" && s.layer !== this.openLayer) {
+      this.openLayer = null;
+      this.pinned = false;
+    }
+    const relayout = first || this.model.layoutKey !== String(this.openLayer);
+    if (relayout) this.model.layout(this.openLayer);
+    if (first) this.model.snap();
+    const cur = this.model.currentKey(stage);
+    this.model.fibresFor(cur);
+    this.model.highlight(cur);
+    const it = this.model.items.find((x) => x.key === cur);
+    const cx = it?.goal?.x ?? 0;
+    this.modelTarget = new THREE.Vector3(cx * (this.openLayer === null ? 0.12 : 0.3), 0.3, -0.5);
+    this.modelOffset = this.openLayer === null ? new THREE.Vector3(-2.5, 5, 21) : new THREE.Vector3(-1.5, 4.5, 21);
+    if (relayout) this.userMoved = false;
+    this.onLayerChange?.(this.openLayer);
+  }
+
   /** Move the cursor: highlight the row, place the marker, draw the stage's overlay. */
-  setCursor({ token, stage, traces, labels, logits, piece, topK, softmax }) {
+  setCursor(args) {
+    this.last = args;
+    if (this.mode === "model") return this.modelCursor(args);
+    const { token, stage, traces, labels, logits, piece, topK, softmax } = args;
     const s = STAGES[stage];
     const block = s.kind === "embed" ? 0 : s.kind === "layer" ? s.layer + 1 : 13;
     const opFrac = s.kind === "layer" ? LAYER_OPS.findIndex((o) => o.op === s.op) / (LAYER_OPS.length - 1) : 0.5;
@@ -351,11 +353,49 @@ export class Scene3D {
     this.overview = !this.follow;
   }
 
-  click(e) {
-    if (!this.downAt || Math.hypot(e.clientX - this.downAt[0], e.clientY - this.downAt[1]) > 5) return;
+  ray(e) {
     const r = this.renderer.domElement.getBoundingClientRect();
     const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(p, this.camera);
+  }
+
+  hover(e) {
+    if (this.mode !== "model" || e.buttons) return;
+    this.ray(e);
+    const hit = this.raycaster.intersectObjects(this.model.pickables())[0];
+    const tip = document.getElementById("tip");
+    if (!hit || !tip) {
+      tip?.classList.add("hidden");
+      this.renderer.domElement.style.cursor = "";
+      return;
+    }
+    tip.textContent = this.model.describe(hit.object.userData.item);
+    tip.style.left = `${e.clientX + 14}px`;
+    tip.style.top = `${e.clientY + 14}px`;
+    tip.classList.remove("hidden");
+    this.renderer.domElement.style.cursor = "pointer";
+  }
+
+  click(e) {
+    if (!this.downAt || Math.hypot(e.clientX - this.downAt[0], e.clientY - this.downAt[1]) > 5) return;
+    document.getElementById("tip")?.classList.add("hidden");
+    this.ray(e);
+    if (this.mode === "model") {
+      const hit = this.raycaster.intersectObjects(this.model.pickables())[0];
+      if (!hit) return;
+      const it = hit.object.userData.item;
+      const token = this.last?.token ?? 0;
+      if (it.kind === "layer") {
+        this.openLayer = it.layer;
+        this.pinned = true;
+        this.userMoved = false;
+        this.onJump?.(token, 1 + it.layer * LAYER_OPS.length);
+      } else {
+        this.userMoved = false;
+        this.onJump?.(token, it.stage);
+      }
+      return;
+    }
     const hit = this.raycaster.intersectObjects(this.tiles.flat())[0];
     if (!hit) return;
     const { token, block } = hit.object.userData;

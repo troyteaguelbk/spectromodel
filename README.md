@@ -27,18 +27,25 @@ browser. Nothing is sent to a server, and nothing is installed.
   - **Follow one number:** pick any of the 768 residual-stream coordinates (or click one in a grid) and
     chart it from the embedding to the last layer, for this token and faintly for the others. The
     coordinates with the largest values are offered as shortcuts; GPT-2 has a few unusually large ones.
-- **Phase 4, 3D:** the same run as a board in [three.js](https://threejs.org). There is one row per token
-  and one column per block (embedding, layers 1–12, output). Each tile is that token's residual stream
-  after that block, and a gold marker shows the cursor.
-  - At attention steps, arches connect the token to the earlier tokens it reads from: thicker means more
-    weight, and a ring means it attends to itself.
-  - Above the current tile stands the vector the current step produced, such as the 3,072-wide
-    feed-forward layer.
-  - At the output, bars show the top predictions.
-  - The camera follows the cursor, or with "Follow" off it frames the whole board. Drag to orbit, and
-    click a tile to jump there. The 3D view can be hidden, and Three.js loads only when the view is shown.
+- **Phase 4, 3D, in [three.js](https://threejs.org), with two modes:**
+  - **Model** (the default): one token flows left to right. It fans from the input into the embedding
+    sheet, through 12 layer sheets and the output head, and out as the predicted token, with glowing
+    fibres between the sheets. Each sheet is the token's 768 numbers at that point. Particles run along
+    the fibres into the step you're on, and a gold frame marks it.
+    - **Click a layer to open it.** Its 11 operations spread out side by side: stream in, norm, Q·K·V
+      (12 heads), attention over the earlier tokens, mix, project, add, norm, the 3,072-wide expansion,
+      GELU, contraction, add. The two residual connections arc over the top. The other layers slide
+      aside and stay clickable.
+    - Stepping by *Operation* opens layers automatically. Esc or "Close layer" folds the layer back,
+      and hovering names what's under the pointer.
+  - **Board:** every token at once. Rows are tokens and columns are blocks; each tile is the residual
+    stream after that block. It has attention arches between tokens, the current step's vector on a
+    standing panel, and the top predictions as bars.
+  - Drag to orbit, scroll to zoom, right-drag to pan. Three.js loads only when the 3D view is shown.
 
-![The 3D board for "The capital of France is": at layer 11's attention step, an arch shows "is" reading from "The".](docs/phase4-3d-board.png)
+![Model view: "fox" flowing through the embedding, 12 layers and the output head to "es 13.0%".](docs/phase4-model.png)
+
+![Layer 6 opened: its operations side by side, with the residual connections arcing over the top.](docs/phase4-layer-open.png)
 
 ![Prediction by layer for "The capital of France is": "Paris" peaks at layer 10, then "the" wins at layer 12.](docs/phase3-lens.png)
 
@@ -61,7 +68,8 @@ Next:
   embeddings, layer norm, attention with a key/value cache, the GELU feed-forward layer, and the output
   head. It can return every intermediate vector. The arithmetic is float32. It runs in a Web Worker
   (`src/worker.js`) and stores the downloaded weights in the browser's Cache Storage.
-- **3D:** `src/scene3d.js` builds the board from the same traces. Three.js 0.187 is vendored, unmodified,
+- **3D:** `src/scene3d.js` holds the scene and the board mode, `src/scene3d-model.js` the model view
+  and its opening layers, and `src/three-util.js` shared helpers. All of them draw from the same traces. Three.js 0.187 is vendored, unmodified,
   in `src/vendor/three/` (MIT) and loaded through an import map, so there is no build step.
 - **Tokenizer:** `src/tokenizer.js` is GPT-2's byte-level BPE, using the original `vocab.json` and
   `merges.txt`.

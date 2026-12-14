@@ -129,3 +129,7 @@ svg.overview .ocur { fill: none; stroke: var(--accent); stroke-width: 1.5; point
 .three canvas { display: block; outline: none; }
 .three-controls { margin-top: 0; }
 .three-note { margin: 8px 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: #12161e; color: var(--muted); padding: 7px 14px; }
+.seg button.on { background: #1f2633; color: var(--accent); }
+.three { height: 540px; }

@@ -309,18 +309,26 @@ function render() {
 let scene3d = null;
 let loading3d = null;
 let show3d = localStorage.getItem("spectromodel.3d") !== "off";
+let mode3d = localStorage.getItem("spectromodel.3dmode") === "board" ? "board" : "model";
 
 async function render3D() {
   $("toggle-3d").textContent = show3d ? "Hide 3D" : "Show 3D";
   $("three").classList.toggle("hidden", !show3d);
-  document.querySelector(".three-note").classList.toggle("hidden", !show3d);
-  document.querySelectorAll(".three-controls .opt, #reset-view").forEach((e) => e.classList.toggle("hidden", !show3d));
+  $("note-model").classList.toggle("hidden", !show3d || mode3d !== "model");
+  $("note-board").classList.toggle("hidden", !show3d || mode3d !== "board");
+  $("mode-model").classList.toggle("on", mode3d === "model");
+  $("mode-board").classList.toggle("on", mode3d === "board");
+  document.querySelectorAll(".three-controls .seg, #reset-view").forEach((e) => e.classList.toggle("hidden", !show3d));
+  document.querySelectorAll(".board-only").forEach((e) => e.classList.toggle("hidden", !show3d || mode3d !== "board"));
+  if (mode3d !== "model") $("close-layer").classList.add("hidden");
   if (!show3d || !traces.length) return;
   if (!scene3d) {
     loading3d ??= import("./scene3d.js").then(({ Scene3D }) => {
       try {
         scene3d = new Scene3D($("three"), { onJump: (t, st) => jump(t, st) });
         scene3d.follow = $("follow").checked;
+        scene3d.onLayerChange = (open) => $("close-layer").classList.toggle("hidden", open === null || mode3d !== "model");
+        scene3d.setMode(mode3d);
       } catch (err) {
         $("three").textContent = `3D isn't available in this browser (${err.message}).`;
       }
@@ -330,7 +338,7 @@ async function render3D() {
   }
   const labels = ids.map(piece);
   scene3d.setRun({ generation, ids, labels, traces, promptLength });
-  scene3d.setCursor({ token: at.token, stage: at.stage, traces, labels, logits, piece, topK, softmax });
+  scene3d.setCursor({ token: at.token, stage: at.stage, traces, labels, logits, piece, topK, softmax, by: $("by").value });
   scene3d.start();
 }
 
@@ -346,6 +354,15 @@ $("follow").onchange = () => {
   }
 };
 $("reset-view").onclick = () => scene3d?.resetView();
+function setMode3d(m) {
+  mode3d = m;
+  localStorage.setItem("spectromodel.3dmode", m);
+  scene3d?.setMode(m);
+  render3D();
+}
+$("mode-model").onclick = () => setMode3d("model");
+$("mode-board").onclick = () => setMode3d("board");
+$("close-layer").onclick = () => scene3d?.closeLayer();
 
 // ── phase 3 views ───────────────────────────────────────────────────────────────────────────
 const VIEW_TEXT = {
@@ -495,6 +512,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === " ") (e.preventDefault(), play());
   else if (e.key === "Home") (stop(), jump(0, 0));
   else if (e.key === "End") (stop(), jump(ids.length - 1, STAGE_PICK));
+  else if (e.key === "Escape" && scene3d && mode3d === "model") scene3d.closeLayer();
   else return;
   e.preventDefault();
 });

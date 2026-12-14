@@ -68,14 +68,13 @@
             <button id="mode-model" class="on" title="One token flowing through the layers; open a layer to see inside">Model</button>
             <button id="mode-board" title="Every token at once: rows are tokens, columns are layers">Board</button>
           </div>
-          <button id="close-layer" class="hidden" title="Fold the layer back (Esc)">Close layer</button>
           <label class="opt board-only"><input type="checkbox" id="follow" checked> Follow the cursor</label>
           <button id="reset-view">Reset view</button>
           <button id="toggle-3d">Hide 3D</button>
         </div>
       </div>
       <div id="three" class="three"></div>
-      <p class="muted small three-note" id="note-model"><b>Model:</b> the current token enters on the left, passes through the embedding, 12 layers and the output head, and leaves on the right as the prediction. Each sheet is the token's 768 numbers at that point, and the gold frame is where you are. <b>Click a layer to open it</b> and see its 11 operations side by side, with the residual connections arcing over the top. Stepping by <i>Operation</i> opens layers automatically. Esc closes one.</p>
+      <p class="muted small three-note" id="note-model"><b>Model:</b> the current token enters on the left, passes through the embedding, 12 layers and the output head, and leaves on the right as the prediction. Each sheet is the token's 768 numbers at that point, and the gold frame is where you are. <b>Click a layer to open it</b> and see its 11 operations side by side, with the residual connections arcing over the top. Inside a layer, <b>click Attention to split it into its 12 heads</b>. The trail at the top left shows where you are; click any part of it, press <b>↑ Up</b> or <b>Esc</b>, or zoom well out to go back up. Stepping by <i>Operation</i> opens layers automatically.</p>
       <p class="muted small three-note hidden" id="note-board"><b>Board:</b> each row is a token and each column is a block (embedding, layers 1–12, output). Every tile is that token's 768-number residual stream after that block. The gold marker is where you are. At attention steps, arches show which earlier tokens this one reads from; above the tile stands the vector the current step produced.</p>
     </div>
 

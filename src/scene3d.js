@@ -38,6 +38,15 @@ export class Scene3D {
     this.controls.dampingFactor = 0.08;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.addEventListener("start", () => (this.userMoved = true));
+    // Zooming well out past a level's framing goes up a level, like backing out of a room.
+    this.controls.addEventListener("change", () => {
+      if (this.mode !== "model" || !this.userMoved || this.level() === 0 || !this.levelDist) return;
+      const d = this.camera.position.distanceTo(this.controls.target);
+      if (d > this.levelDist * 1.6 && performance.now() - (this.lastUp ?? 0) > 800) {
+        this.lastUp = performance.now();
+        this.up();
+      }
+    });
     this.camera.position.set(0, 14, 18);
 
     this.board = new THREE.Group(); // tiles, labels
@@ -194,13 +203,71 @@ export class Scene3D {
     this.scene.fog.far = board ? 60 : 90;
     this.userMoved = false;
     if (this.last) this.setCursor(this.last);
+    this.crumbs?.classList.toggle("hidden", mode !== "model");
   }
 
-  /** Close an open layer in the model view. */
-  closeLayer() {
-    this.openLayer = null;
-    this.pinned = false;
+  /** Go up one level in the model view: attention heads → layer → whole model. */
+  up() {
+    if (this.split) this.split = false;
+    else if (this.openLayer !== null) {
+      this.openLayer = null;
+      this.pinned = false;
+    } else return;
+    this.heldAt = this.cursorId; // don't reopen automatically until the cursor moves
+    this.userMoved = false;
     if (this.last) this.setCursor(this.last);
+  }
+
+  /** Jump straight to a level: 0 = whole model, 1 = the open layer, 2 = its attention heads. */
+  goLevel(level) {
+    while (this.level() > level) this.up();
+  }
+
+  level() {
+    return this.openLayer === null ? 0 : this.split ? 2 : 1;
+  }
+
+  /** Back-compatible name used by the page. */
+  closeLayer() {
+    this.goLevel(0);
+  }
+
+  /** The trail shown over the 3D view: Model › Layer N › Attention heads, each one clickable. */
+  renderCrumbs() {
+    if (!this.crumbs) {
+      this.crumbs = document.createElement("div");
+      this.crumbs.className = "crumbs3d";
+      this.host.append(this.crumbs);
+    }
+    const c = this.crumbs;
+    c.classList.toggle("hidden", this.mode !== "model");
+    c.replaceChildren();
+    const parts = [{ label: "Whole model", level: 0 }];
+    if (this.openLayer !== null) parts.push({ label: `Layer ${this.openLayer + 1}`, level: 1 });
+    if (this.split) parts.push({ label: "Attention · 12 heads", level: 2 });
+    const here = this.level();
+    if (here > 0) {
+      const upBtn = document.createElement("button");
+      upBtn.className = "up";
+      upBtn.textContent = "↑ Up";
+      upBtn.title = "Up one level (Esc, or zoom out)";
+      upBtn.onclick = () => this.up();
+      c.append(upBtn);
+    }
+    parts.forEach((p, i) => {
+      if (i) c.append(Object.assign(document.createElement("span"), { className: "sep", textContent: "›" }));
+      const b = document.createElement("button");
+      b.textContent = p.label;
+      b.className = p.level === here ? "cur" : "";
+      b.disabled = p.level === here;
+      b.onclick = () => this.goLevel(p.level);
+      c.append(b);
+    });
+    const hint = document.createElement("span");
+    hint.className = "hint";
+    hint.textContent =
+      here === 0 ? "click a layer to open it" : here === 1 ? "click Attention to split it into heads · Esc or zoom out to go up" : "Esc or zoom out to go up";
+    c.append(hint);
   }
 
   modelCursor(a) {
@@ -208,24 +275,41 @@ export class Scene3D {
     const key = `${this.key}:${token}`;
     const first = this.model.builtFor !== key;
     if (first) this.model.build({ key, trace: traces[token], labels, token, logits, piece, topK, softmax });
+    this.cursorId = `${key}:${stage}`;
     const s = STAGES[stage];
-    if (by === "op" && s.kind === "layer") this.openLayer = s.layer;
+    const held = this.heldAt === this.cursorId;
+    if (!held) this.heldAt = null;
+    const before = this.openLayer;
+    if (!held && by === "op" && s.kind === "layer") this.openLayer = s.layer;
     else if (!this.pinned && this.openLayer !== null && (s.kind !== "layer" || s.layer !== this.openLayer)) this.openLayer = null;
     else if (this.pinned && s.kind === "layer" && s.layer !== this.openLayer) {
       this.openLayer = null;
       this.pinned = false;
     }
-    const relayout = first || this.model.layoutKey !== String(this.openLayer);
-    if (relayout) this.model.layout(this.openLayer);
+    if (this.openLayer !== before || this.openLayer === null) this.split = this.split && this.openLayer === before && before !== null;
+    const relayout = first || this.model.layoutKey !== `${this.openLayer}:${!!this.split && this.openLayer !== null}`;
+    if (relayout) this.model.layout(this.openLayer, this.split);
     if (first) this.model.snap();
     const cur = this.model.currentKey(stage);
     this.model.fibresFor(cur);
     this.model.highlight(cur);
-    const it = this.model.items.find((x) => x.key === cur);
-    const cx = it?.goal?.x ?? 0;
-    this.modelTarget = new THREE.Vector3(this.openLayer === null ? -0.5 : cx * 0.3, 0.3, -0.5);
-    this.modelOffset = this.openLayer === null ? new THREE.Vector3(-1.5, 5, 22) : new THREE.Vector3(-1.5, 4.5, 21);
+    // Camera: the whole model, the open layer, or the head grid.
+    const lvl = this.level();
+    if (lvl === 0) {
+      this.modelTarget = new THREE.Vector3(-0.5, 0.3, -0.5);
+      this.modelOffset = new THREE.Vector3(-1.5, 5, 22);
+    } else if (lvl === 1) {
+      const it = this.model.items.find((x) => x.key === cur);
+      this.modelTarget = new THREE.Vector3((it?.goal?.x ?? 0) * 0.3, 0.3, -0.5);
+      this.modelOffset = new THREE.Vector3(-1.5, 4.5, 21);
+    } else {
+      const attn = this.model.items.find((x) => x.key === `L${this.openLayer}:attn`);
+      this.modelTarget = new THREE.Vector3(attn?.goal?.x ?? 0, 0.2, -0.5);
+      this.modelOffset = new THREE.Vector3(-1, 3.5, 15);
+    }
+    this.levelDist = this.modelOffset.length();
     if (relayout) this.userMoved = false;
+    this.renderCrumbs();
     this.onLayerChange?.(this.openLayer);
   }
 
@@ -388,8 +472,15 @@ export class Scene3D {
       if (it.kind === "layer") {
         this.openLayer = it.layer;
         this.pinned = true;
+        this.split = false;
+        this.heldAt = null;
         this.userMoved = false;
         this.onJump?.(token, 1 + it.layer * LAYER_OPS.length);
+      } else if (it.kind === "op" && it.op === "attn" && !this.split) {
+        this.split = true;
+        this.pinned = true;
+        this.userMoved = false;
+        this.onJump?.(token, it.stage);
       } else {
         this.userMoved = false;
         this.onJump?.(token, it.stage);

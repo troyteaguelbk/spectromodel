@@ -133,3 +133,10 @@ svg.overview .ocur { fill: none; stroke: var(--accent); stroke-width: 1.5; point
 .seg button { border: 0; border-radius: 0; background: #12161e; color: var(--muted); padding: 7px 14px; }
 .seg button.on { background: #1f2633; color: var(--accent); }
 .three { height: 540px; }
+.three { position: relative; }
+.crumbs3d { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; z-index: 2; background: #0f1218cc; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: .85rem; max-width: calc(100% - 20px); }
+.crumbs3d button { padding: 3px 9px; font-size: .85rem; background: #1a202b; }
+.crumbs3d button.cur { color: var(--accent); border-color: var(--accent); opacity: 1; }
+.crumbs3d button.up { color: var(--gen); border-color: #6b5a2e; }
+.crumbs3d .sep { color: var(--muted); }
+.crumbs3d .hint { color: var(--muted); font-size: .78rem; margin-left: 6px; }

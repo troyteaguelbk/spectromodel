@@ -170,14 +170,42 @@ export class ModelView {
         group.visible = false;
         add({ key: `L${i}:${o.op}`, layer: i, kind: "op", op: o.op, idx: k, stage, group });
       });
+      // The attention step split into its 12 heads: where each head looks (top strip, one cell
+      // per earlier token) and the 64 numbers it passes on (bottom block).
+      const attnStage = layerStart(i) + LAYER_OPS.findIndex((x) => x.op === "attn");
+      const n = L.att[0].length;
+      for (let h = 0; h < 12; h++) {
+        const w = L.att[h];
+        let best = 0;
+        for (let t = 1; t < n; t++) if (w[t] > w[best]) best = t;
+        const g = new THREE.Group();
+        const look = sheet({ v: w, cols: n, w: 2.0, h: 0.42, colour: 0xa98cf0 });
+        look.position.y = 0.32;
+        const out = sheet({ v: L.z.subarray(h * 64, h * 64 + 64), cols: 16, w: 2.0, h: 0.5, colour: hue });
+        out.position.y = -0.3;
+        const title = textSprite(`Head ${h + 1}`, { size: 0.26, colour: "#c5cad4", weight: 600 });
+        title.position.set(-0.6, 0.82, 0);
+        const fav = textSprite(`→ ${labels[best]} ${Math.round(100 * w[best])}%`, { size: 0.24, mono: true, colour: "#cbb8ff" });
+        fav.position.set(0.5, 0.82, 0);
+        g.add(look, out, title, fav);
+        if (n <= 12) labels.slice(0, n).forEach((lab, t) => {
+          const sp = textSprite(lab, { size: 0.14, mono: true, colour: "#8b93a3" });
+          sp.position.set(-1.0 + (2.0 * (t + 0.5)) / n, 0.04, 0);
+          g.add(sp);
+        });
+        g.userData = { w: 2.0, h: 1.3, colour: new THREE.Color(0xa98cf0), frame: look.userData.frame, glow: look.userData.glow };
+        g.visible = false;
+        add({ key: `L${i}:h${h}`, layer: i, kind: "head12", head: h, best, weight: w[best], stage: attnStage, group: g });
+      }
     });
     add({ key: "head", group: sheet({ v: trace.final, cols: 24, w: 2.3, h: 3.07, colour: HEAD_COL, label: "Output head", sub: "final norm → 50,257 scores" }), kind: "head", stage: STAGES.length - 3 });
     this.layoutKey = "";
   }
 
   /** Where everything should be, closed or with one layer open. Sets goals; tick() eases toward them. */
-  layout(open) {
+  layout(open, split = false) {
     const goals = new Map();
+    const wide = open !== null && split ? 4.8 : 0; // extra room either side of the attention step
     const put = (key, x, y = 0, s = 1, visible = true) => goals.set(key, { x, y, s, visible });
     if (open === null) {
       put("in", -15.5);
@@ -185,36 +213,46 @@ export class ModelView {
       for (let i = 0; i < 12; i++) put(`L${i}`, -9.3 + i * 1.65);
       put("head", 11.2);
       put("out", 14.6);
-      for (const it of this.items) if (it.kind === "op") put(it.key, 0, 0, 0.2, false);
+      for (const it of this.items) if (it.kind === "op" || it.kind === "head12") put(it.key, 0, 0, 0.2, false);
     } else {
       // Compress the other layers to the sides.
       const before = open, after = 11 - open;
-      put("in", -19.6, 0, 0.8);
-      put("embed", -18.0, 0, 0.6);
+      put("in", -19.6 - wide, 0, 0.8);
+      put("embed", -18.0 - wide, 0, 0.6);
       for (let i = 0; i < 12; i++) {
-        if (i < open) put(`L${i}`, -16.8 + (i - 0) * (3.4 / Math.max(1, before)), 0, 0.55);
-        else if (i > open) put(`L${i}`, 13.2 + (i - open - 1) * (3.4 / Math.max(1, after)), 0, 0.55);
+        if (i < open) put(`L${i}`, -16.8 - wide + (i - 0) * (3.4 / Math.max(1, before)), 0, 0.55);
+        else if (i > open) put(`L${i}`, 13.2 + wide + (i - open - 1) * (3.4 / Math.max(1, after)), 0, 0.55);
         else put(`L${i}`, 0, 0, 0.2, false);
       }
-      put("head", 18.0, 0, 0.6);
-      put("out", 19.6, 0, 0.8);
-      // Spread the open layer's 12 parts across the middle.
-      const xs = [-12.0, -9.9, -7.4, -4.6, -2.3, -0.4, 1.6, 3.6, 6.2, 9.0, 11.2, 13.2].map((x) => x - 0.6);
+      put("head", 18.0 + wide, 0, 0.6);
+      put("out", 19.6 + wide, 0, 0.8);
+      // Spread the open layer's 12 parts across the middle. Split: attention makes room for its heads.
+      const xs = [-12.0, -9.9, -7.4, -4.6, -2.3, -0.4, 1.6, 3.6, 6.2, 9.0, 11.2, 13.2].map((x, k) => x - 0.6 + (k < 3 ? -wide : k > 3 ? wide : 0));
       for (const it of this.items) {
-        if (it.kind !== "op") continue;
-        if (it.layer === open) put(it.key, xs[it.idx], 0, 1, true);
-        else put(it.key, 0, 0, 0.2, false);
+        if (it.kind === "op") {
+          if (it.layer === open && !(split && it.op === "attn")) put(it.key, xs[it.idx], 0, 1, true);
+          else put(it.key, it.layer === open ? xs[it.idx] : 0, 0, 0.2, false);
+        } else if (it.kind === "head12") {
+          if (it.layer === open && split) {
+            const r = Math.floor(it.head / 4), c = it.head % 4;
+            put(it.key, xs[3] + (c - 1.5) * 2.5, (1 - r) * 1.95, 1, true);
+          } else put(it.key, it.layer === open ? xs[3] : 0, 0, 0.2, false);
+        }
       }
     }
     for (const it of this.items) it.goal = goals.get(it.key);
     this.open = open;
-    this.layoutKey = String(open);
+    this.split = open !== null && split;
+    this.layoutKey = `${open}:${this.split}`;
   }
 
   /** The chain of keys a token passes through, in order, for the current layout. */
   chain() {
     if (this.open === null) return ["in", "embed", ...Array.from({ length: 12 }, (_, i) => `L${i}`), "head", "out"];
-    const inner = this.items.filter((it) => it.kind === "op" && it.layer === this.open).sort((a, b) => a.idx - b.idx).map((it) => it.key);
+    const inner = this.items
+      .filter((it) => it.kind === "op" && it.layer === this.open)
+      .sort((a, b) => a.idx - b.idx)
+      .map((it) => (this.split && it.op === "attn" ? `L${this.open}:heads` : it.key));
     const pre = Array.from({ length: this.open }, (_, i) => `L${i}`);
     const post = Array.from({ length: 11 - this.open }, (_, i) => `L${this.open + 1 + i}`);
     return ["in", "embed", ...pre, ...inner, ...post, "head", "out"];
@@ -226,7 +264,7 @@ export class ModelView {
     if (s.kind === "embed") return "embed";
     if (s.kind === "lnf" || s.kind === "logits") return "head";
     if (s.kind === "pick") return "out";
-    if (this.open === s.layer) return `L${s.layer}:${s.op}`;
+    if (this.open === s.layer) return this.split && s.op === "attn" ? `L${s.layer}:heads` : `L${s.layer}:${s.op}`;
     return `L${s.layer}`;
   }
 
@@ -242,9 +280,15 @@ export class ModelView {
     const col = [];
     const activeCurves = [];
     const rnd = mulberry(7);
+    const heads = this.split ? this.items.filter((it) => it.kind === "head12" && it.layer === this.open) : [];
+    const edges = [];
     for (let c = 0; c < chain.length - 1; c++) {
-      const A = byKey.get(chain[c]);
-      const B = byKey.get(chain[c + 1]);
+      const a = chain[c], b = chain[c + 1];
+      if (a.endsWith(":heads")) for (const h of heads) edges.push([h, byKey.get(b), c, 6]);
+      else if (b.endsWith(":heads")) for (const h of heads) edges.push([byKey.get(a), h, c, 6]);
+      else edges.push([byKey.get(a), byKey.get(b), c, 0]);
+    }
+    for (const [A, B, c, fixedN] of edges) {
       if (!A?.goal || !B?.goal) continue;
       const pick = (it) => {
         const g = it.goal;
@@ -253,7 +297,7 @@ export class ModelView {
         const h = it.group.userData.h ?? 0.1;
         return onSheet(g.x, g.y, g.s, (rnd() - 0.5) * w * 0.92, (rnd() - 0.5) * h * 0.92);
       };
-      const n = A.kind === "point" || B.kind === "point" ? 70 : this.open !== null && (A.kind !== "op" || B.kind !== "op") ? 18 : 46;
+      const n = fixedN || (A.kind === "point" || B.kind === "point" ? 70 : this.open !== null && (A.kind !== "op" || B.kind !== "op") ? 18 : 46);
       const ca = (A.group.userData.colour ?? (A.key === "in" ? EMBED_COL : HEAD_COL)).clone();
       const cb = (B.group.userData.colour ?? (B.key === "out" ? HEAD_COL : EMBED_COL)).clone();
       const active = c === curIdx - 1;
@@ -304,7 +348,7 @@ export class ModelView {
         const A = g(from), B = g(to);
         if (!A || !B) continue;
         const a = onSheet(A.x, 0, 1, 0, 1.4), b = onSheet(B.x, 0, 1, 0, 1.4);
-        const mid = a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, 2.2, 0));
+        const mid = a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, this.split && from === "in" ? 4.2 : 2.2, 0));
         const tube = new THREE.Mesh(
           new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 40, 0.045, 8, false),
           new THREE.MeshBasicMaterial({ color: 0x5ad1c4, transparent: true, opacity: 0.65 }),
@@ -322,9 +366,9 @@ export class ModelView {
     const chain = this.chain();
     const ci = chain.indexOf(curKey);
     for (const it of this.items) {
-      const i = chain.indexOf(it.key);
+      const i = it.kind === "head12" ? chain.indexOf(`L${it.layer}:heads`) : chain.indexOf(it.key);
       const ud = it.group.userData;
-      const on = it.key === curKey;
+      const on = it.key === curKey || (it.kind === "head12" && curKey === `L${it.layer}:heads`);
       const ahead = i > ci;
       it.group.traverse((o) => {
         if (o.material && o !== ud.glow && o !== ud.frame) {
@@ -400,6 +444,9 @@ export class ModelView {
     if (it.kind === "head") return "Output head: final norm, then a score for each of 50,257 tokens";
     if (it.kind === "point") return it.key === "in" ? "The token going in" : "The predicted next token";
     if (it.kind === "layer") return `Layer ${it.layer + 1}: click to open it`;
+    if (it.kind === "head12")
+      return `Layer ${it.layer + 1}, head ${it.head + 1}: looks most at the token it marks (${Math.round(100 * it.weight)}%). Top strip: where it looks. Bottom: the 64 numbers it passes on.`;
+    if (it.op === "attn") return `Layer ${it.layer + 1} · Attention: click to split it into its 12 heads`;
     const s = STAGES[it.stage];
     return `Layer ${it.layer + 1} · ${it.op === "in" ? "the residual stream entering this layer" : s.title}`;
   }

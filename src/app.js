@@ -320,14 +320,12 @@ async function render3D() {
   $("mode-board").classList.toggle("on", mode3d === "board");
   document.querySelectorAll(".three-controls .seg, #reset-view").forEach((e) => e.classList.toggle("hidden", !show3d));
   document.querySelectorAll(".board-only").forEach((e) => e.classList.toggle("hidden", !show3d || mode3d !== "board"));
-  if (mode3d !== "model") $("close-layer").classList.add("hidden");
   if (!show3d || !traces.length) return;
   if (!scene3d) {
     loading3d ??= import("./scene3d.js").then(({ Scene3D }) => {
       try {
         scene3d = new Scene3D($("three"), { onJump: (t, st) => jump(t, st) });
         scene3d.follow = $("follow").checked;
-        scene3d.onLayerChange = (open) => $("close-layer").classList.toggle("hidden", open === null || mode3d !== "model");
         scene3d.setMode(mode3d);
       } catch (err) {
         $("three").textContent = `3D isn't available in this browser (${err.message}).`;
@@ -362,7 +360,7 @@ function setMode3d(m) {
 }
 $("mode-model").onclick = () => setMode3d("model");
 $("mode-board").onclick = () => setMode3d("board");
-$("close-layer").onclick = () => scene3d?.closeLayer();
+
 
 // ── phase 3 views ───────────────────────────────────────────────────────────────────────────
 const VIEW_TEXT = {
@@ -512,7 +510,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === " ") (e.preventDefault(), play());
   else if (e.key === "Home") (stop(), jump(0, 0));
   else if (e.key === "End") (stop(), jump(ids.length - 1, STAGE_PICK));
-  else if (e.key === "Escape" && scene3d && mode3d === "model") scene3d.closeLayer();
+  else if (e.key === "Escape" && scene3d && mode3d === "model") scene3d.up();
   else return;
   e.preventDefault();
 });

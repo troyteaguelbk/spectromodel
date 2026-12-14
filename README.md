@@ -36,8 +36,13 @@ browser. Nothing is sent to a server, and nothing is installed.
       (12 heads), attention over the earlier tokens, mix, project, add, norm, the 3,072-wide expansion,
       GELU, contraction, add. The two residual connections arc over the top. The other layers slide
       aside and stay clickable.
-    - Stepping by *Operation* opens layers automatically. Esc or "Close layer" folds the layer back,
-      and hovering names what's under the pointer.
+    - **Click Attention to split it into its 12 heads.** Each head shows where it looks (one cell per
+      earlier token, labelled with its favourite token and weight) and the 64 numbers it passes on.
+      Fibres run from Q·K·V into every head and from every head into Mix.
+    - **Going back up:** a trail at the top left (Whole model › Layer N › Attention · 12 heads) shows
+      where you are; click any part of it. **↑ Up** or **Esc** goes up one level, and so does zooming
+      well out.
+    - Stepping by *Operation* opens layers automatically. Hovering names what's under the pointer.
   - **Board:** every token at once. Rows are tokens and columns are blocks; each tile is the residual
     stream after that block. It has attention arches between tokens, the current step's vector on a
     standing panel, and the top predictions as bars.
@@ -46,6 +51,8 @@ browser. Nothing is sent to a server, and nothing is installed.
 ![Model view: "fox" flowing through the embedding, 12 layers and the output head to "es 13.0%".](docs/phase4-model.png)
 
 ![Layer 6 opened: its operations side by side, with the residual connections arcing over the top.](docs/phase4-layer-open.png)
+
+![Layer 10's attention split into its 12 heads for "The capital of France is", with the navigation trail at the top left.](docs/phase4-heads.png)
 
 ![Prediction by layer for "The capital of France is": "Paris" peaks at layer 10, then "the" wins at layer 12.](docs/phase3-lens.png)
 

@@ -123,3 +123,9 @@ svg.overview .ocur { fill: none; stroke: var(--accent); stroke-width: 1.5; point
 .dimchip { padding: 3px 9px; font: .82rem ui-monospace, monospace; }
 .dimchip.cur { border-color: var(--gen); color: var(--gen); }
 .lens-table td.g.click { cursor: pointer; } .lens-table td.g.click:hover .w { text-decoration: underline; }
+
+/* ── phase 4: 3D ───────────────────────────────────────────────── */
+.three { height: 480px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #0f1218; margin-top: 8px; }
+.three canvas { display: block; outline: none; }
+.three-controls { margin-top: 0; }
+.three-note { margin: 8px 0 0; }

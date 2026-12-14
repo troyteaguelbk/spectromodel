@@ -7,7 +7,7 @@ browser. Nothing is sent to a server, and nothing is installed.
 
 ## Status
 
-**Phases 1–3 are done.**
+**Phases 1–4 are done.**
 
 - **Phase 1, the engine:** GPT-2 small runs in the browser. The page splits your text into tokens,
   predicts the next token, and continues the text.
@@ -27,6 +27,18 @@ browser. Nothing is sent to a server, and nothing is installed.
   - **Follow one number:** pick any of the 768 residual-stream coordinates (or click one in a grid) and
     chart it from the embedding to the last layer, for this token and faintly for the others. The
     coordinates with the largest values are offered as shortcuts; GPT-2 has a few unusually large ones.
+- **Phase 4, 3D:** the same run as a board in [three.js](https://threejs.org). There is one row per token
+  and one column per block (embedding, layers 1–12, output). Each tile is that token's residual stream
+  after that block, and a gold marker shows the cursor.
+  - At attention steps, arches connect the token to the earlier tokens it reads from: thicker means more
+    weight, and a ring means it attends to itself.
+  - Above the current tile stands the vector the current step produced, such as the 3,072-wide
+    feed-forward layer.
+  - At the output, bars show the top predictions.
+  - The camera follows the cursor, or with "Follow" off it frames the whole board. Drag to orbit, and
+    click a tile to jump there. The 3D view can be hidden, and Three.js loads only when the view is shown.
+
+![The 3D board for "The capital of France is": at layer 11's attention step, an arch shows "is" reading from "The".](docs/phase4-3d-board.png)
 
 ![Prediction by layer for "The capital of France is": "Paris" peaks at layer 10, then "the" wins at layer 12.](docs/phase3-lens.png)
 
@@ -34,7 +46,6 @@ Keys: ← → step · Shift+← → by layer · Space play · Home/End.
 
 Next:
 
-4. A 3D scene of the same data.
 5. A guided tour and a glossary.
 
 ## How it works
@@ -50,6 +61,8 @@ Next:
   embeddings, layer norm, attention with a key/value cache, the GELU feed-forward layer, and the output
   head. It can return every intermediate vector. The arithmetic is float32. It runs in a Web Worker
   (`src/worker.js`) and stores the downloaded weights in the browser's Cache Storage.
+- **3D:** `src/scene3d.js` builds the board from the same traces. Three.js 0.187 is vendored, unmodified,
+  in `src/vendor/three/` (MIT) and loaded through an import map, so there is no build step.
 - **Tokenizer:** `src/tokenizer.js` is GPT-2's byte-level BPE, using the original `vocab.json` and
   `merges.txt`.
 
@@ -85,6 +98,7 @@ To rebuild the weights or the reference, use Python 3 with `torch`, `transformer
 
 ## Credits
 
-GPT-2 is by OpenAI, released under a [modified MIT license](model/LICENSE-GPT2.txt). Inspired by
+GPT-2 is by OpenAI, released under a [modified MIT license](model/LICENSE-GPT2.txt). 3D rendering by
+[three.js](https://threejs.org) (MIT, `src/vendor/three/LICENSE`). Inspired by
 Sasha Saw's [Neural Atlas](https://github.com/sashasaw/qwen-atlas) and Brendan Bycroft's
 [LLM Visualization](https://bbycroft.net/llm).

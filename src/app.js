@@ -302,7 +302,50 @@ function render() {
   renderTrack();
   renderStage();
   renderView();
+  render3D();
 }
+
+// ── 3D ──────────────────────────────────────────────────────────────────────────────────────
+let scene3d = null;
+let loading3d = null;
+let show3d = localStorage.getItem("spectromodel.3d") !== "off";
+
+async function render3D() {
+  $("toggle-3d").textContent = show3d ? "Hide 3D" : "Show 3D";
+  $("three").classList.toggle("hidden", !show3d);
+  document.querySelector(".three-note").classList.toggle("hidden", !show3d);
+  document.querySelectorAll(".three-controls .opt, #reset-view").forEach((e) => e.classList.toggle("hidden", !show3d));
+  if (!show3d || !traces.length) return;
+  if (!scene3d) {
+    loading3d ??= import("./scene3d.js").then(({ Scene3D }) => {
+      try {
+        scene3d = new Scene3D($("three"), { onJump: (t, st) => jump(t, st) });
+        scene3d.follow = $("follow").checked;
+      } catch (err) {
+        $("three").textContent = `3D isn't available in this browser (${err.message}).`;
+      }
+    });
+    await loading3d;
+    if (!scene3d) return;
+  }
+  const labels = ids.map(piece);
+  scene3d.setRun({ generation, ids, labels, traces, promptLength });
+  scene3d.setCursor({ token: at.token, stage: at.stage, traces, labels, logits, piece, topK, softmax });
+  scene3d.start();
+}
+
+$("toggle-3d").onclick = () => {
+  show3d = !show3d;
+  localStorage.setItem("spectromodel.3d", show3d ? "on" : "off");
+  render3D();
+};
+$("follow").onchange = () => {
+  if (scene3d) {
+    scene3d.follow = $("follow").checked;
+    scene3d.resetView();
+  }
+};
+$("reset-view").onclick = () => scene3d?.resetView();
 
 // ── phase 3 views ───────────────────────────────────────────────────────────────────────────
 const VIEW_TEXT = {

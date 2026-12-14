@@ -92,3 +92,16 @@ test("trace is self-consistent", () => {
   }
   tr.layers.slice(1).forEach((L, l) => assert.deepEqual(L.residIn, tr.layers[l].residOut));
 });
+
+test("logit lens on the last layer equals the real prediction", () => {
+  const state = model.newState();
+  let out;
+  for (const id of tokenizer.encode("The capital of France is")) out = model.step(state, id, { trace: true });
+  const last = out.trace.layers[11].residOut;
+  const top1 = topK(out.logits, 1)[0];
+  const r = model.lensRead(last, { k: 3, targets: [top1] });
+  assert.equal(r.top[0].id, top1);
+  assert.equal(r.targets[0].rank, 1);
+  const early = model.lensRead(out.trace.layers[0].residOut, { targets: [top1] });
+  assert.ok(early.targets[0].rank >= 1);
+});

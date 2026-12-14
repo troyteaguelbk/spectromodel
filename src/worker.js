@@ -1,8 +1,11 @@
 // Runs the model off the page's main thread so the interface stays responsive.
 //
-// Messages in:  { type: "load" } · { type: "reset" } · { type: "step", id, trace }
-// Messages out: { type: "progress", loaded, total } · { type: "ready", config } ·
-//               { type: "stepped", id, pos, logits, ms, trace? } · { type: "error", message }
+// Every request carries an id (rid) that its reply echoes.
+//   { type: "load" }                       → progress…, ready
+//   { type: "reset" }                      → reset
+//   { type: "step", id, trace }            → stepped { id, pos, logits, ms, trace? }
+//   { type: "lens", vectors, targets, k }  → lensed { results: [{ top, targets }] }
+// Errors come back as { type: "error", message }.
 
 import { GPT2 } from "./gpt2.js";
 
@@ -48,6 +51,7 @@ async function getPart(base, file, onBytes) {
 
 self.onmessage = async (e) => {
   const msg = e.data;
+  const rid = msg.rid;
   try {
     if (msg.type === "load") {
       const base = new URL("../model/", import.meta.url);
@@ -60,17 +64,20 @@ self.onmessage = async (e) => {
       };
       model = await GPT2.load(manifest, (f) => getPart(base, f, bump));
       state = model.newState();
-      self.postMessage({ type: "ready", config: model.cfg });
+      self.postMessage({ type: "ready", rid, config: model.cfg });
     } else if (msg.type === "reset") {
       state = model.newState();
-      self.postMessage({ type: "reset" });
+      self.postMessage({ type: "reset", rid });
     } else if (msg.type === "step") {
       const t0 = performance.now();
       const { logits, trace } = model.step(state, msg.id, { trace: !!msg.trace });
       const ms = performance.now() - t0;
-      self.postMessage({ type: "stepped", id: msg.id, pos: state.pos - 1, logits, ms, trace }, [logits.buffer]);
+      self.postMessage({ type: "stepped", rid, id: msg.id, pos: state.pos - 1, logits, ms, trace }, [logits.buffer]);
+    } else if (msg.type === "lens") {
+      const results = msg.vectors.map((x) => model.lensRead(x, { k: msg.k ?? 5, targets: msg.targets ?? [] }));
+      self.postMessage({ type: "lensed", rid, results });
     }
   } catch (err) {
-    self.postMessage({ type: "error", message: String(err?.message ?? err) });
+    self.postMessage({ type: "error", rid, message: String(err?.message ?? err) });
   }
 };

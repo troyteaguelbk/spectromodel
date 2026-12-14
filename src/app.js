@@ -8,6 +8,7 @@ import { Tokenizer } from "./tokenizer.js";
 import { softmax, topK } from "./gpt2.js";
 import { STAGES, STAGES_PER_TOKEN, STAGE_PICK, ANCHORS, N_LAYER, LAYER_OPS, move, blockOf, layerStart, stageVectors } from "./stages.js";
 import { vectorGrid, attentionGrid, bars } from "./view.js";
+import { lensView, lensVectors, overviewView, inspectorView, largestDims } from "./views3.js";
 
 const $ = (id) => document.getElementById(id);
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -20,7 +21,13 @@ let promptLength = 0;
 let at = { token: 0, stage: 0 };
 let busy = false;
 let playing = null;
-let pending = null;
+let generation = 0; // bumps on every Run, so stale lens results are ignored
+const waiting = new Map(); // rid → resolve
+let nextRid = 1;
+let activeView = "lens";
+let selectedDim = null; // coordinate followed in "Follow one number"
+const lensCache = new Map(); // `${generation}:${token}:targets` → 13 lens rows
+const tracked = new Map(); // token index → extra token id to track in the lens
 
 // ── worker plumbing ─────────────────────────────────────────────────────────────────────────
 worker.onmessage = (e) => {
@@ -28,21 +35,28 @@ worker.onmessage = (e) => {
   if (m.type === "progress") {
     $("bar-fill").style.width = `${(100 * m.loaded) / m.total}%`;
     $("load-text").textContent = `${(m.loaded / 1e6).toFixed(0)} of ${(m.total / 1e6).toFixed(0)} MB`;
-  } else if (m.type === "ready") {
+    return;
+  }
+  if (m.type === "ready") {
     $("loading").classList.add("hidden");
     $("app").classList.remove("hidden");
     run();
-  } else if (m.type === "stepped" || m.type === "reset") {
-    pending?.(m);
-  } else if (m.type === "error") {
+  }
+  if (m.type === "error") {
     $("load-text").textContent = `Error: ${m.message}`;
     $("status").textContent = `Error: ${m.message}`;
+  }
+  const done = waiting.get(m.rid);
+  if (done) {
+    waiting.delete(m.rid);
+    done(m);
   }
 };
 const call = (msg) =>
   new Promise((resolve) => {
-    pending = resolve;
-    worker.postMessage(msg);
+    const rid = nextRid++;
+    waiting.set(rid, resolve);
+    worker.postMessage({ ...msg, rid });
   });
 
 async function runToken(id) {
@@ -90,6 +104,10 @@ function run() {
       return;
     }
     await call({ type: "reset" });
+    generation++;
+    lensCache.clear();
+    tracked.clear();
+    selectedDim = null;
     ids = [];
     traces = [];
     logits = [];
@@ -263,7 +281,14 @@ function renderStage() {
   grid.className = "vecs";
   // Vectors that are added together share a colour scale so the sum reads honestly.
   const shared = s.op === "add1" || s.op === "add2" || s.op === "gelu" || s.kind === "embed" ? Math.max(...vecs.map((x) => quick(x.v))) : undefined;
-  for (const x of vecs) grid.append(vectorGrid(x.name, x.v, { heads: x.heads, scale: shared }));
+  for (const x of vecs) {
+    const pickable = x.v.length === 768;
+    grid.append(vectorGrid(x.name, x.v, { heads: x.heads, scale: shared, mark: pickable ? selectedDim ?? undefined : undefined, onPick: pickable ? (i) => followDim(i) : undefined }));
+  }
+  const hint = document.createElement("p");
+  hint.className = "muted small";
+  hint.textContent = "Hover a cell for its value. Click a cell in a 768-number grid to follow that coordinate through the whole model (below).";
+  body.append(hint);
   body.append(grid);
 }
 
@@ -276,7 +301,124 @@ function render() {
   renderTokens();
   renderTrack();
   renderStage();
+  renderView();
 }
+
+// ── phase 3 views ───────────────────────────────────────────────────────────────────────────
+const VIEW_TEXT = {
+  lens:
+    "What would GPT-2 predict if it stopped early? Each row reads the residual stream after that layer through the final norm and the output scores, as if it were the last layer (a technique called the logit lens). The lines track the final answer, and the real next token when it differs, through the layers.",
+  overview:
+    "How much each layer changed each token. Every column is a token; every layer has two rows, for its attention update and its feed-forward update. Brighter means a bigger change. Click a cell to jump there.",
+  inspect:
+    "The residual stream has 768 coordinates. Pick one and follow it from the embedding to the last layer: each rise or fall is an update written by one attention or feed-forward step. A few coordinates in GPT-2 carry unusually large values; the largest ones for this token are listed below.",
+};
+
+function followDim(i) {
+  selectedDim = i;
+  activeView = "inspect";
+  render();
+  document.querySelector(".views").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function curBlockRow() {
+  const s = STAGES[at.stage];
+  return s.kind === "embed" ? 0 : s.kind === "layer" ? s.layer + 1 : 12;
+}
+
+async function renderView() {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.view === activeView));
+  $("view-explain").textContent = VIEW_TEXT[activeView];
+  const body = $("view-body");
+  const t = at.token;
+  const labels = ids.map(piece);
+  if (activeView === "overview") {
+    const s = STAGES[at.stage];
+    const kind = s.kind === "layer" && LAYER_OPS.findIndex((o) => o.op === s.op) <= 5 ? "attn" : "mlp";
+    body.replaceChildren(
+      overviewView({
+        traces, labels,
+        cur: { token: t, layer: s.kind === "layer" ? s.layer : -1, kind },
+        onJump: (tok, l, k) => jump(tok, layerStart(l) + (k === "attn" ? 4 : 9)),
+      }),
+    );
+    const note = document.createElement("p");
+    note.className = "muted small";
+    note.textContent = "In the first token's column, the feed-forward rows are usually the brightest and the attention rows the darkest: the first token can only attend to itself, and GPT-2 writes very large values into it, which helps it serve as the attention sink. The colour scale ignores that column so the rest stays readable.";
+    body.append(note);
+    return;
+  }
+  if (activeView === "inspect") {
+    const final = traces[t].layers[11].residOut;
+    if (selectedDim === null) selectedDim = largestDims(final, 1)[0];
+    const pick = document.createElement("div");
+    pick.className = "row dimpick";
+    pick.innerHTML = `<label class="opt">Coordinate <input id="dim" type="number" min="0" max="767" value="${selectedDim}"></label><span class="muted small">Largest for “</span>`;
+    pick.querySelector(".muted").textContent = `Largest for “${labels[t]}” after layer 12:`;
+    for (const d of largestDims(final, 6)) {
+      const b = document.createElement("button");
+      b.className = "dimchip" + (d === selectedDim ? " cur" : "");
+      b.textContent = `${d} (${final[d].toFixed(0)})`;
+      b.onclick = () => followDim(d);
+      pick.append(b);
+    }
+    pick.querySelector("#dim").onchange = (e) => {
+      const d = Math.max(0, Math.min(767, Math.round(Number(e.target.value) || 0)));
+      followDim(d);
+    };
+    body.replaceChildren(pick, inspectorView({ traces, labels, token: t, dim: selectedDim }));
+    return;
+  }
+  // Logit lens, computed in the worker and cached per token.
+  const key = `${generation}:${t}`;
+  const top1 = topK(logits[t], 1)[0];
+  const targets = [{ id: top1, label: piece(top1), kind: "final prediction" }];
+  if (t + 1 < ids.length && ids[t + 1] !== top1) targets.push({ id: ids[t + 1], label: piece(ids[t + 1]), kind: t + 1 < promptLength ? "next in prompt" : "chosen" });
+  const extra = tracked.get(t);
+  if (extra !== undefined && !targets.some((x) => x.id === extra)) targets.push({ id: extra, label: piece(extra), kind: "tracked" });
+  const want = `${key}:${targets.map((x) => x.id).join(",")}`;
+  let results = lensCache.get(want);
+  if (!results) {
+    body.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: `Reading the stream after every layer for “${labels[t]}”…` }));
+    const gen = generation;
+    const m = await call({ type: "lens", vectors: lensVectors(traces[t]), targets: targets.map((x) => x.id), k: 5 });
+    if (gen !== generation || m.type !== "lensed") return;
+    results = m.results;
+    lensCache.set(want, results);
+    if (at.token !== t || activeView !== "lens") return; // moved on meanwhile; the cache keeps it
+  }
+  body.replaceChildren(
+    lensView({
+      results, targets, piece, curRow: curBlockRow(),
+      onTrack: (id) => {
+        tracked.set(t, id);
+        renderView();
+      },
+    }),
+  );
+  // The earliest layer from which the final answer stays on top.
+  let first = results.length - 1;
+  while (first > 0 && results[first - 1].targets[0].rank === 1) first--;
+  const note = document.createElement("p");
+  note.className = "pick-note";
+  note.textContent =
+    first === 12
+      ? `“${targets[0].label}” only becomes the top guess at the very last layer.`
+      : first === 0
+        ? `“${targets[0].label}” is the top guess straight from the embedding, before any layer has run, and stays there.`
+        : `“${targets[0].label}” becomes the top guess after layer ${first} and stays there to the end.`;
+  const how = document.createElement("p");
+  how.className = "muted small";
+  how.textContent = "Click any guess in the table to track it as a line too.";
+  body.append(note, how);
+}
+
+document.querySelectorAll(".tab").forEach((b) => {
+  b.onclick = () => {
+    activeView = b.dataset.view;
+    renderView();
+  };
+});
 
 // ── controls ────────────────────────────────────────────────────────────────────────────────
 $("run").onclick = run;

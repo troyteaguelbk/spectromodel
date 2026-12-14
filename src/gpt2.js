@@ -133,6 +133,22 @@ export class GPT2 {
     return this.unembed(this.layerNorm(x, "ln_f.weight", "ln_f.bias"));
   }
 
+  /**
+   * Logit lens: read a residual-stream vector as if it were the final layer's output.
+   * Returns the top-k tokens with probabilities, and the probability and rank of each target.
+   */
+  lensRead(x, { k = 5, targets = [] } = {}) {
+    const z = this.lens(x);
+    const p = softmax(z);
+    const top = topK(p, k).map((id) => ({ id, p: p[id] }));
+    const t = targets.map((id) => {
+      let rank = 1;
+      for (let i = 0; i < z.length; i++) if (z[i] > z[id]) rank++;
+      return { id, p: p[id], rank };
+    });
+    return { top, targets: t };
+  }
+
   newState() {
     const n = this.cfg.n_positions;
     return {

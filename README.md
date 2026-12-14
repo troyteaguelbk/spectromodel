@@ -7,7 +7,7 @@ browser. Nothing is sent to a server, and nothing is installed.
 
 ## Status
 
-**Phases 1 and 2 are done.**
+**Phases 1–3 are done.**
 
 - **Phase 1, the engine:** GPT-2 small runs in the browser. The page splits your text into tokens,
   predicts the next token, and continues the text.
@@ -18,13 +18,22 @@ browser. Nothing is sent to a server, and nothing is installed.
   a cell for its value. Attention appears as a head × token grid, the end shows the probabilities, and
   inside the prompt the model's guess is compared with the real next token. Stepping past the end picks
   a new token (the top choice, or a sample at your temperature) and runs it.
+- **Phase 3, three views of the whole run:**
+  - **Prediction by layer (logit lens):** reads the residual stream after every layer as if it were the
+    last, so you can watch the answer form. A chart follows the final answer, and the real next token
+    when it differs, through the layers. Click any guess in the table to track it as well.
+  - **All layers at a glance:** the size of every attention and feed-forward update, for every token
+    and layer, in one grid. Click a cell to jump there.
+  - **Follow one number:** pick any of the 768 residual-stream coordinates (or click one in a grid) and
+    chart it from the embedding to the last layer, for this token and faintly for the others. The
+    coordinates with the largest values are offered as shortcuts; GPT-2 has a few unusually large ones.
+
+![Prediction by layer for "The capital of France is": "Paris" peaks at layer 10, then "the" wins at layer 12.](docs/phase3-lens.png)
 
 Keys: ← → step · Shift+← → by layer · Space play · Home/End.
 
 Next:
 
-3. Richer 2D views: the prediction forming layer by layer (the "logit lens"), a residual-stream
-   overview across all layers and tokens, and a number inspector that follows one coordinate.
 4. A 3D scene of the same data.
 5. A guided tour and a glossary.
 
@@ -34,8 +43,9 @@ Next:
   12 layers, 12 attention heads and a 768-wide residual stream. `scripts/convert.py` rounds its weights
   to float16 and cuts them into six files under `model/` (249 MB in total).
 - **Stages:** `src/stages.js` defines the 136 stages per token, the plain-language explanation for each,
-  and how stepping moves between them. `src/view.js` draws the grids and bars, and `src/app.js` runs
-  the page.
+  and how stepping moves between them. `src/view.js` draws the grids and bars, `src/views3.js` draws
+  the three whole-run views, and `src/app.js` runs the page. The logit lens runs in the worker
+  (`GPT2.lensRead`) and is cached per token.
 - **Engine:** `src/gpt2.js` is the whole forward pass, written out step by step in plain JavaScript:
   embeddings, layer norm, attention with a key/value cache, the GELU feed-forward layer, and the output
   head. It can return every intermediate vector. The arithmetic is float32. It runs in a Web Worker

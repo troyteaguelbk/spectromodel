@@ -65,11 +65,21 @@
       <p id="stage-explain" class="explain"></p>
       <div id="stage-body"></div>
     </div>
+
+    <div class="card views">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-view="lens" role="tab">Prediction by layer</button>
+        <button class="tab" data-view="overview" role="tab">All layers at a glance</button>
+        <button class="tab" data-view="inspect" role="tab">Follow one number</button>
+      </div>
+      <p id="view-explain" class="explain"></p>
+      <div id="view-body"></div>
+    </div>
   </section>
 </main>
 
 <footer class="foot muted small">
-  Phase 2 of spectromodel: step through every operation. Richer views come next.
+  Phase 3 of spectromodel: step through every operation, and watch the prediction form layer by layer.
   GPT-2 by OpenAI (<a href="model/LICENSE-GPT2.txt">modified MIT license</a>). Weights from <a href="https://huggingface.co/openai-community/gpt2">openai-community/gpt2</a>, stored as float16.
 </footer>
 <div id="tip" class="tip hidden"></div>

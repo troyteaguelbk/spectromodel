@@ -41,7 +41,7 @@ function hover(canvas, cols, rows, cellW, cellH, describe) {
  * One vector as a grid of cells. Head-split vectors (768 = 12 × 64) get one row per head.
  * @returns {HTMLElement}
  */
-export function vectorGrid(name, v, { heads = 0, scale } = {}) {
+export function vectorGrid(name, v, { heads = 0, scale, onPick, mark } = {}) {
   const n = v.length;
   const cols = heads ? n / heads : n === 3072 ? 64 : 32;
   const rows = Math.ceil(n / cols);
@@ -55,6 +55,21 @@ export function vectorGrid(name, v, { heads = 0, scale } = {}) {
   for (let i = 0; i < n; i++) {
     g.fillStyle = colour(v[i], s);
     g.fillRect((i % cols) * cell, Math.floor(i / cols) * cell, cell - 1, cell - 1);
+  }
+  if (mark !== undefined && mark >= 0 && mark < n) {
+    g.strokeStyle = "#f0c36b";
+    g.lineWidth = 2;
+    g.strokeRect((mark % cols) * cell - 1, Math.floor(mark / cols) * cell - 1, cell + 1, cell + 1);
+  }
+  if (onPick) {
+    canvas.addEventListener("click", (e) => {
+      const r = canvas.getBoundingClientRect();
+      const c = Math.floor(((e.clientX - r.left) / r.width) * cols);
+      const row = Math.floor(((e.clientY - r.top) / r.height) * rows);
+      const i = row * cols + c;
+      if (i >= 0 && i < n) onPick(i);
+    });
+    canvas.title = "Click a cell to follow that number through the model";
   }
   hover(canvas, cols, rows, cell, cell, (r, c) => {
     const i = r * cols + c;

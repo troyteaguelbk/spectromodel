@@ -90,3 +90,36 @@ canvas.grid { display: block; image-rendering: pixelated; border-radius: 4px; cu
 .preds li { grid-template-columns: 260px 1fr 80px; }
 .pick-note { margin: 10px 0 0; color: #c5cad4; }
 .tip { position: fixed; z-index: 10; background: #000c; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: .8rem ui-monospace, monospace; pointer-events: none; white-space: pre; }
+
+/* ── phase 3: views ────────────────────────────────────────────── */
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 12px; flex-wrap: wrap; }
+.tab { border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; background: none; color: var(--muted); padding: 8px 14px; }
+.tab.active { color: var(--text); background: #1f2633; border-color: var(--line); }
+svg .axis { fill: var(--muted); font: 11px Inter, system-ui, sans-serif; }
+svg .axis.tok { font: 11px "IBM Plex Mono", ui-monospace, monospace; white-space: pre; }
+svg .gridline { stroke: #232a36; }
+svg .zeroline { stroke: #3a4456; stroke-dasharray: 3 3; }
+.lens-chart, .insp-chart { width: 100%; max-width: 760px; display: block; }
+.lens-cur { fill: #5ad1c41a; }
+.lens-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin: 6px 0 12px; }
+.lens-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lens-legend i { width: 18px; height: 10px; border-radius: 3px; display: inline-block; }
+.lens-table { border-collapse: collapse; font-size: .85rem; width: 100%; }
+.lens-table th, .lens-table td { padding: 3px 8px; border-bottom: 1px solid #1f2633; text-align: left; white-space: nowrap; }
+.lens-table th { color: var(--muted); font-weight: 500; }
+.lens-table tr.cur { background: #13252a; }
+.lens-table td.g .w { font-family: "IBM Plex Mono", ui-monospace, monospace; white-space: pre; margin-right: 6px; }
+.lens-table td.g .p { color: var(--muted); font-size: .78rem; }
+.lens-table td.g.hit .w { color: var(--gen); font-weight: 600; }
+.lens-table td.rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+.overview-wrap { overflow-x: auto; }
+svg.overview .ocell { cursor: pointer; }
+svg.overview .ocell:hover { stroke: var(--text); stroke-width: 1; }
+svg.overview .ocur { fill: none; stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+.insp-other { fill: none; stroke: #8b93a355; stroke-width: 1; }
+.insp-mine { fill: none; stroke: var(--gen); stroke-width: 2.5; }
+.insp-dot { fill: var(--gen); }
+.dimpick input { width: 80px; background: #0c0f14; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.dimchip { padding: 3px 9px; font: .82rem ui-monospace, monospace; }
+.dimchip.cur { border-color: var(--gen); color: var(--gen); }
+.lens-table td.g.click { cursor: pointer; } .lens-table td.g.click:hover .w { text-decoration: underline; }

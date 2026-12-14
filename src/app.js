@@ -9,6 +9,8 @@ import { softmax, topK } from "./gpt2.js";
 import { STAGES, STAGES_PER_TOKEN, STAGE_PICK, ANCHORS, N_LAYER, LAYER_OPS, move, blockOf, layerStart, stageVectors } from "./stages.js";
 import { vectorGrid, attentionGrid, bars } from "./view.js";
 import { lensView, lensVectors, overviewView, inspectorView, largestDims } from "./views3.js";
+import { Tour } from "./tour.js";
+import { openGlossary, wireTerms } from "./glossary.js";
 
 const $ = (id) => document.getElementById(id);
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -141,7 +143,7 @@ async function go(by, dir) {
 
 function jump(token, stage) {
   at = { token, stage };
-  render();
+  return render();
 }
 
 // ── playback ────────────────────────────────────────────────────────────────────────────────
@@ -302,7 +304,7 @@ function render() {
   renderTrack();
   renderStage();
   renderView();
-  render3D();
+  return render3D();
 }
 
 // ── 3D ──────────────────────────────────────────────────────────────────────────────────────
@@ -514,6 +516,70 @@ document.addEventListener("keydown", (e) => {
   else return;
   e.preventDefault();
 });
+
+// ── tour and glossary ───────────────────────────────────────────────────────────────────────
+const tour = new Tour({
+  runPrompt: async (text) => {
+    $("prompt").value = text;
+    await run();
+  },
+  hasExample: (text) => $("prompt").value === text && promptLength > 0 && tokenizer.decode(ids.slice(0, promptLength)) === text,
+  jump: async (t, st) => {
+    stop();
+    await jump(Math.min(t, ids.length - 1), st);
+  },
+  setBy: (v) => ($("by").value = v),
+  setView: async (v) => {
+    activeView = v;
+    await renderView();
+  },
+  show3d: async () => {
+    if (!show3d) {
+      show3d = true;
+      localStorage.setItem("spectromodel.3d", "on");
+    }
+    if (mode3d !== "model") {
+      mode3d = "model";
+      localStorage.setItem("spectromodel.3dmode", "model");
+      scene3d?.setMode("model");
+    }
+    await render3D();
+  },
+  level3d: (layer, split = false) => scene3d?.openAt(layer, split),
+  track: (t, id) => tracked.set(t, id),
+  facts: () => {
+    const t = Math.min(4, ids.length - 1);
+    const p = softmax(logits[t], 1);
+    const top = topK(p, 5).map((id) => ({ w: piece(id), p: `${(100 * p[id]).toFixed(1)}%` }));
+    const att = traces[t]?.layers[9]?.att ?? [];
+    const heads10 = [];
+    att.forEach((row, h) => {
+      let best = 0;
+      for (let j = 1; j < row.length; j++) if (row[j] > row[best]) best = j;
+      if (best !== 0 && row[best] > 0.3) heads10.push({ head: h + 1, word: piece(ids[best]), p: `${Math.round(100 * row[best])}%` });
+    });
+    return { top, heads10 };
+  },
+  layerStart,
+  attnStage: (l) => layerStart(l) + 2,
+  pick: STAGE_PICK,
+  encode: (text) => tokenizer.encode(text),
+});
+
+$("tour-btn").onclick = () => {
+  $("welcome").classList.add("hidden");
+  tour.start(0);
+};
+$("glossary-btn").onclick = () => openGlossary();
+$("welcome-go").onclick = () => {
+  $("welcome").classList.add("hidden");
+  tour.start(0);
+};
+$("welcome-x").onclick = () => {
+  $("welcome").classList.add("hidden");
+  localStorage.setItem("spectromodel.toured", "1");
+};
+if (!localStorage.getItem("spectromodel.toured")) $("welcome").classList.remove("hidden");
 
 // ── start ───────────────────────────────────────────────────────────────────────────────────
 const [vocab, merges] = await Promise.all([

@@ -227,6 +227,17 @@ export class Scene3D {
     return this.openLayer === null ? 0 : this.split ? 2 : 1;
   }
 
+  /** Open a layer (and optionally split its attention) or, with null, show the whole model. */
+  openAt(layer, split = false) {
+    if (layer === null) return this.goLevel(0);
+    this.openLayer = layer;
+    this.pinned = true;
+    this.split = !!split;
+    this.heldAt = null;
+    this.userMoved = false;
+    if (this.last) this.setCursor(this.last);
+  }
+
   /** Back-compatible name used by the page. */
   closeLayer() {
     this.goLevel(0);

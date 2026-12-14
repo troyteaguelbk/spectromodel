@@ -7,7 +7,7 @@ browser. Nothing is sent to a server, and nothing is installed.
 
 ## Status
 
-**Phases 1–4 are done.**
+**All five phases are done.**
 
 - **Phase 1, the engine:** GPT-2 small runs in the browser. The page splits your text into tokens,
   predicts the next token, and continues the text.
@@ -56,11 +56,21 @@ browser. Nothing is sent to a server, and nothing is installed.
 
 ![Prediction by layer for "The capital of France is": "Paris" peaks at layer 10, then "the" wins at layer 12.](docs/phase3-lens.png)
 
+- **Phase 5, guided tour and glossary:**
+  - **Take the tour** (top right; first-time visitors are offered it) has 13 short steps that carry one
+    example, “The capital of France is”, through the whole model. It covers tokens, the embedding, the
+    residual stream, a layer's two halves, attention and the attention sink, the 12 heads, the
+    feed-forward network, the answer forming layer by layer (“ Paris” peaks at layer 10), scores to
+    probabilities, and generation. Each step moves the app to the right place, outlines it in gold,
+    and pairs the explanation with a small diagram. It ends with a one-picture recap, a three-question
+    self-check, an honesty note and a method note. It's built on the lantern teaching approach:
+    scaffolding, one worked example, and a diagram for every idea.
+  - **Glossary** (top right, or any dotted-underlined word in the tour) has 22 terms in plain language,
+    10 of them with diagrams. It's searchable; Esc closes it.
+
+![The tour at "Twelve heads, twelve questions": layer 10's attention split into heads, with the tour card.](docs/phase5-tour.png)
+
 Keys: ← → step · Shift+← → by layer · Space play · Home/End.
-
-Next:
-
-5. A guided tour and a glossary.
 
 ## How it works
 
@@ -75,6 +85,8 @@ Next:
   embeddings, layer norm, attention with a key/value cache, the GELU feed-forward layer, and the output
   head. It can return every intermediate vector. The arithmetic is float32. It runs in a Web Worker
   (`src/worker.js`) and stores the downloaded weights in the browser's Cache Storage.
+- **Tour and glossary:** `src/tour.js` (steps and spotlight), `src/glossary.js` (terms and drawer), and
+  `src/diagrams.js` (the small inline-SVG diagrams both use).
 - **3D:** `src/scene3d.js` holds the scene and the board mode, `src/scene3d-model.js` the model view
   and its opening layers, and `src/three-util.js` shared helpers. All of them draw from the same traces. Three.js 0.187 is vendored, unmodified,
   in `src/vendor/three/` (MIT) and loaded through an import map, so there is no build step.

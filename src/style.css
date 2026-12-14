@@ -140,3 +140,42 @@ svg.overview .ocur { fill: none; stroke: var(--accent); stroke-width: 1.5; point
 .crumbs3d button.up { color: var(--gen); border-color: #6b5a2e; }
 .crumbs3d .sep { color: var(--muted); }
 .crumbs3d .hint { color: var(--muted); font-size: .78rem; margin-left: 6px; }
+
+/* ── phase 5: tour and glossary ────────────────────────────────── */
+.top-actions { margin-left: auto; display: flex; gap: 8px; }
+.welcome { max-width: 1180px; margin: 14px auto 0; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #13252a; border: 1px solid #2c5a57; border-radius: 10px; }
+.welcome span { flex: 1; min-width: 240px; }
+.tour { position: fixed; right: 18px; bottom: 18px; width: 420px; max-width: calc(100vw - 36px); max-height: calc(100vh - 36px); overflow: auto; z-index: 20; background: #171b23f7; border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 40px #000a; }
+.tour .t-top { display: flex; justify-content: space-between; align-items: center; color: var(--accent); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; }
+.tour .t-x { background: none; border: 0; color: var(--muted); padding: 2px 6px; }
+.tour h3 { margin: 6px 0 8px; font-size: 1.12rem; }
+.tour .t-body p { margin: 0 0 8px; color: #d4d8e0; font-size: .93rem; }
+.tour .t-body .muted { color: var(--muted); }
+.tour .t-body code { font: .9rem "IBM Plex Mono", ui-monospace, monospace; color: var(--gen); white-space: pre; }
+.tour .t-body .gold { color: var(--gen); }
+.tour ol.mini, .tour ul.mini { margin: 4px 0 8px; padding-left: 20px; font-size: .92rem; }
+.tour .t-diag svg { width: 100%; height: auto; margin: 2px 0 8px; background: #0f1218; border-radius: 8px; border: 1px solid var(--line); }
+.tour .t-dots { display: flex; gap: 4px; justify-content: center; margin: 8px 0; }
+.tour .t-dots i { width: 7px; height: 7px; border-radius: 50%; background: #2a3242; display: inline-block; }
+.tour .t-dots i.done { background: #3c6b66; }
+.tour .t-dots i.on { background: var(--accent); }
+.tour .t-nav { display: flex; justify-content: space-between; }
+.tour a[data-term], .glossary a[data-term] { color: var(--accent2); text-decoration: underline dotted; }
+.quiz { margin: 8px 0; background: #12161e; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: .9rem; }
+.quiz summary { cursor: pointer; color: var(--accent); }
+.quiz li { margin: 6px 0; }
+.quiz .ans { display: block; color: var(--muted); filter: blur(4px); cursor: pointer; transition: filter .2s; }
+.quiz .ans:hover, .quiz .ans:focus { filter: none; }
+.tour-spot { outline: 2px solid var(--gen) !important; outline-offset: 4px; box-shadow: 0 0 0 6px #f0c36b22, 0 0 30px #f0c36b33 !important; transition: outline-color .3s; }
+.glossary { position: fixed; top: 0; right: 0; height: 100vh; width: 440px; max-width: 100vw; z-index: 25; background: #141821; border-left: 1px solid var(--line); transform: translateX(105%); transition: transform .25s ease; display: flex; flex-direction: column; box-shadow: -10px 0 40px #0008; }
+.glossary.open { transform: none; }
+.glossary .g-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 6px; }
+.glossary .g-head h2 { margin: 0; font-size: 1.2rem; }
+.glossary .g-close { background: none; border: 0; color: var(--muted); font-size: 1rem; }
+.glossary .g-search { margin: 4px 16px 10px; background: #0c0f14; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.glossary .g-list { overflow: auto; padding: 0 16px 30px; }
+.glossary .g-term { border-bottom: 1px solid #1f2633; padding: 10px 0; }
+.glossary .g-term h3 { margin: 0 0 4px; font-size: 1rem; color: var(--accent); }
+.glossary .g-term p { margin: 0 0 6px; font-size: .9rem; color: #d4d8e0; }
+.glossary .g-term svg { width: 100%; height: auto; background: #0f1218; border-radius: 8px; border: 1px solid var(--line); }
+.glossary .g-term.flash { background: #1f2a2e; transition: background .3s; }

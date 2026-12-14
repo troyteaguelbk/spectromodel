@@ -13,7 +13,16 @@
 <header class="top">
   <div class="brand"><span class="logo">◈</span> spectromodel</div>
   <div class="sub">GPT-2 small · 124M weights · 12 layers · running in your browser</div>
+  <div class="top-actions">
+    <button id="tour-btn" class="primary">Take the tour</button>
+    <button id="glossary-btn">Glossary</button>
+  </div>
 </header>
+<div id="welcome" class="welcome hidden">
+  <span><b>New here?</b> A 13-step guided tour walks one sentence through the whole model, about 5 minutes.</span>
+  <button id="welcome-go" class="primary">Start the tour</button>
+  <button id="welcome-x">Not now</button>
+</div>
 
 <main>
   <section id="loading" class="card">
@@ -98,7 +107,7 @@
 </main>
 
 <footer class="foot muted small">
-  spectromodel: step through every operation of GPT-2, in 2D and 3D, and watch the prediction form layer by layer.
+  spectromodel: step through every operation of GPT-2, in 2D and 3D, with a guided tour and glossary.
   3D by <a href="https://threejs.org">three.js</a> (MIT). GPT-2 by OpenAI (<a href="model/LICENSE-GPT2.txt">modified MIT license</a>). Weights from <a href="https://huggingface.co/openai-community/gpt2">openai-community/gpt2</a>, stored as float16.
 </footer>
 <div id="tip" class="tip hidden"></div>
